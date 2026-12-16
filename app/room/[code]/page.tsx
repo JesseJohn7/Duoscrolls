@@ -124,6 +124,14 @@ function RoomInner() {
     }
   }, []);
 
+    useEffect(() => {
+    try {
+      setIsHost(localStorage.getItem(`duoscrolls-host-${code}`) === "1");
+    } catch {
+      setIsHost(false);
+    }
+  }, [code]);
+
   const guard = useCallback((ms: number) => {
     ignoreUntilRef.current = Date.now() + ms;
   }, []);
