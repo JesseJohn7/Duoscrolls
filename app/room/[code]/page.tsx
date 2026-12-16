@@ -19,6 +19,8 @@ type YTPlayer = {
 
 type LoadRequest = { videoId: string; startSeconds: number; autoplay: boolean };
 
+type ChatMessage = { id: string; by: string; text: string; ts: number; mine: boolean };
+
 declare global {
   interface Window {
     YT?: {
@@ -29,6 +31,8 @@ declare global {
 }
 
 const REACTIONS = ["❤️", "😂", "😮", "🔥", "👏"];
+const MAX_CHAT = 200;
+const MAX_TEXT = 500;
 
 function loadYouTubeApi(): Promise<void> {
   return new Promise((resolve) => {
@@ -82,10 +86,108 @@ function applyLoad(p: YTPlayer, r: LoadRequest) {
   }
 }
 
+function formatTime(ts: number) {
+  return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function ChatBox({
+  messages,
+  onSend,
+  className = "",
+}: {
+  messages: ChatMessage[];
+  onSend: (text: string) => boolean;
+  className?: string;
+}) {
+  const [text, setText] = useState("");
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length]);
+
+  function submit() {
+    const t = text.trim();
+    if (!t) return;
+    if (onSend(t)) setText("");
+  }
+
+  return (
+    <div className={`flex flex-col ${className}`}>
+      <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3">
+        <p className="pb-1 text-center text-[11px] leading-relaxed text-stone-400 dark:text-stone-500">
+          Only people in this room can see this chat. It is cleared when you leave.
+        </p>
+
+        {messages.length === 0 && (
+          <p className="pt-6 text-center text-sm text-stone-400 dark:text-stone-500">
+            No messages yet. Say hi 👋
+          </p>
+        )}
+
+        {messages.map((m) => (
+          <div key={m.id} className={`flex flex-col ${m.mine ? "items-end" : "items-start"}`}>
+            {!m.mine && (
+              <span className="mb-0.5 px-1 text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                {m.by}
+              </span>
+            )}
+            <div
+              className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-snug [overflow-wrap:anywhere] ${
+                m.mine
+                  ? "rounded-br-md bg-[#c4766e] text-white"
+                  : "rounded-bl-md bg-stone-100 text-[#1f1b1a] dark:bg-white/10 dark:text-stone-100"
+              }`}
+            >
+              {m.text}
+            </div>
+            <span className="mt-0.5 px-1 text-[10px] text-stone-400 dark:text-stone-500">
+              {formatTime(m.ts)}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2 border-t border-stone-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10">
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") submit();
+          }}
+          maxLength={MAX_TEXT}
+          enterKeyHint="send"
+          autoComplete="off"
+          placeholder="Message"
+          className="h-11 min-w-0 flex-1 rounded-full border border-stone-300 bg-transparent px-4 text-base outline-none transition placeholder:text-stone-400 focus:border-[#c4766e] dark:border-white/15 dark:placeholder:text-stone-500"
+        />
+        <button
+          onClick={submit}
+          disabled={!text.trim()}
+          aria-label="Send message"
+          className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full bg-[#c4766e] text-white transition hover:bg-[#a85f58] active:scale-90 disabled:opacity-40"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-5 w-5 fill-none stroke-current"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function RoomInner() {
   const router = useRouter();
   const params = useParams<{ code: string }>();
   const code = String(params.code).toUpperCase();
+  const chatKey = `duoscrolls-chat-${code}`;
 
   const [entered, setEntered] = useState(false);
   const [name, setName] = useState("");
@@ -100,6 +202,9 @@ function RoomInner() {
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [floaters, setFloaters] = useState<{ id: number; emoji: string; left: number }[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
   const playerRef = useRef<YTPlayer | null>(null);
@@ -115,6 +220,9 @@ function RoomInner() {
   const lastBeatRef = useRef(0);
   const leavingRef = useRef(false);
   const readyRef = useRef(false);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  const chatOpenRef = useRef(false);
+  const lastChatRef = useRef(0);
   const floaterId = useRef(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -127,6 +235,31 @@ function RoomInner() {
       // ignore
     }
   }, []);
+
+  // Brings your chat back after a refresh (kept only in this browser tab)
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(chatKey);
+      if (!raw) return;
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+      const clean = parsed
+        .filter(
+          (m): m is ChatMessage =>
+            !!m &&
+            typeof m.id === "string" &&
+            typeof m.by === "string" &&
+            typeof m.text === "string" &&
+            typeof m.ts === "number" &&
+            typeof m.mine === "boolean"
+        )
+        .slice(-MAX_CHAT);
+      messagesRef.current = clean;
+      setMessages(clean);
+    } catch {
+      // ignore
+    }
+  }, [chatKey]);
 
   const guard = useCallback((ms: number) => {
     ignoreUntilRef.current = Date.now() + ms;
@@ -154,6 +287,22 @@ function RoomInner() {
     setFloaters((f) => [...f, { id, emoji, left }]);
     setTimeout(() => setFloaters((f) => f.filter((x) => x.id !== id)), 2400);
   }, []);
+
+  const pushMessage = useCallback(
+    (m: ChatMessage): boolean => {
+      if (messagesRef.current.some((x) => x.id === m.id)) return false;
+      const next = [...messagesRef.current, m].slice(-MAX_CHAT);
+      messagesRef.current = next;
+      setMessages(next);
+      try {
+        sessionStorage.setItem(chatKey, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return true;
+    },
+    [chatKey]
+  );
 
   const clearVideo = useCallback(() => {
     if (playerRef.current) {
@@ -333,6 +482,19 @@ function RoomInner() {
       .on("broadcast", { event: "reaction" }, ({ payload }) => {
         if (payload && typeof payload.emoji === "string") addFloater(payload.emoji);
       })
+      .on("broadcast", { event: "chat" }, ({ payload }) => {
+        if (!payload || typeof payload.id !== "string" || typeof payload.text !== "string") return;
+        const text = payload.text.slice(0, MAX_TEXT);
+        if (!text.trim()) return;
+        const added = pushMessage({
+          id: payload.id.slice(0, 64),
+          by: typeof payload.by === "string" ? payload.by.slice(0, 20) : "Guest",
+          text,
+          ts: typeof payload.ts === "number" ? payload.ts : Date.now(),
+          mine: false,
+        });
+        if (added && !chatOpenRef.current) setUnread((u) => u + 1);
+      })
       .subscribe(async (state) => {
         if (state === "SUBSCRIBED") {
           setStatus("connected");
@@ -356,7 +518,7 @@ function RoomInner() {
       creatingRef.current = false;
       pendingRef.current = null;
     };
-  }, [entered, code, loadVideo, applySync, addFloater, flashSyncing, showToast, send, clearVideo, guard]);
+  }, [entered, code, loadVideo, applySync, addFloater, flashSyncing, showToast, send, clearVideo, guard, pushMessage]);
 
   // Watches for seeks and sends a time check every few seconds
   useEffect(() => {
@@ -452,9 +614,48 @@ function RoomInner() {
     showToast("Video stopped. Paste a new link.", 3000);
   }
 
+  function sendChat(text: string): boolean {
+    if (status !== "connected") {
+      showToast("Not connected yet", 2000);
+      return false;
+    }
+    const now = Date.now();
+    if (now - lastChatRef.current < 300) return false;
+    const clean = text.trim().slice(0, MAX_TEXT);
+    if (!clean) return false;
+    lastChatRef.current = now;
+    const msg: ChatMessage = {
+      id: crypto.randomUUID(),
+      by: nameRef.current,
+      text: clean,
+      ts: now,
+      mine: true,
+    };
+    pushMessage(msg);
+    send("chat", { id: msg.id, by: msg.by, text: msg.text, ts: msg.ts });
+    return true;
+  }
+
+  function openChat() {
+    chatOpenRef.current = true;
+    setChatOpen(true);
+    setUnread(0);
+  }
+
+  function closeChat() {
+    chatOpenRef.current = false;
+    setChatOpen(false);
+  }
+
   async function leaveRoom() {
     leavingRef.current = true;
     setConfirmLeave(false);
+    messagesRef.current = [];
+    try {
+      sessionStorage.removeItem(chatKey);
+    } catch {
+      // ignore
+    }
     try {
       await channelRef.current?.untrack();
     } catch {
@@ -526,6 +727,7 @@ function RoomInner() {
       {syncing ? "Syncing..." : "In sync"}
     </span>
   ) : null;
+
   const changeBtn = hasVideo ? (
     <button
       onClick={stopVideo}
@@ -594,7 +796,7 @@ function RoomInner() {
           <div className="w-full max-w-sm rounded-3xl border border-stone-200 bg-white p-6 text-center shadow-2xl dark:border-white/10 dark:bg-[#1f1b1a]">
             <h2 className="text-xl font-bold tracking-tight">Leave this room?</h2>
             <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">
-              The other person will be told that you left.
+              The other person will be told that you left, and your chat will be cleared.
             </p>
             <div className="mt-6 flex gap-3">
               <button
@@ -612,6 +814,64 @@ function RoomInner() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Chat sheet for phones and tablets */}
+      {chatOpen && (
+        <div
+          className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 backdrop-blur-sm lg:hidden"
+          onClick={closeChat}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-[75dvh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-stone-200 bg-white shadow-2xl sm:max-w-md dark:border-white/10 dark:bg-[#1f1b1a]"
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-stone-200 px-5 py-3 dark:border-white/10">
+              <h2 className="text-base font-semibold">Chat</h2>
+              <button
+                onClick={closeChat}
+                aria-label="Close chat"
+                className="flex h-9 w-9 touch-manipulation items-center justify-center rounded-full transition hover:bg-stone-100 active:scale-90 dark:hover:bg-white/10"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-5 w-5 fill-none stroke-current"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <ChatBox messages={messages} onSend={sendChat} className="min-h-0 flex-1" />
+          </div>
+        </div>
+      )}
+
+      {/* Floating chat button for phones and tablets */}
+      {!chatOpen && (
+        <button
+          onClick={openChat}
+          aria-label="Open chat"
+          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-30 flex h-12 touch-manipulation items-center gap-2 rounded-full bg-[#c4766e] px-5 font-semibold text-white shadow-lg shadow-[#c4766e]/30 transition hover:bg-[#a85f58] active:scale-95 lg:hidden"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-5 w-5 fill-none stroke-current"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          Chat
+          {unread > 0 && (
+            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-bold text-[#a85f58] shadow">
+              {unread > 9 ? "9+" : unread}
+            </span>
+          )}
+        </button>
       )}
 
       <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-[#faf6f3]/80 backdrop-blur-md dark:border-white/10 dark:bg-[#14110f]/80">
@@ -661,7 +921,7 @@ function RoomInner() {
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-4 pb-8 sm:px-5 sm:pt-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6">
+      <main className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-4 pb-24 sm:px-5 sm:pt-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6 lg:pb-8">
         <div className="min-w-0 space-y-4">
           {/* Compact status row for phones and tablets */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 text-sm text-stone-500 sm:px-0 sm:pt-0 lg:hidden dark:text-stone-400">
@@ -731,7 +991,7 @@ function RoomInner() {
         </div>
 
         {/* Side panel for laptops and desktops */}
-        <aside className="hidden space-y-4 lg:block">
+        <aside className="hidden space-y-4 lg:sticky lg:top-20 lg:block lg:self-start">
           <div className="rounded-2xl border border-stone-200 bg-white p-5 dark:border-white/10 dark:bg-white/5">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">In this room</h2>
@@ -754,9 +1014,11 @@ function RoomInner() {
             {changeBtn && <div className="mt-5">{changeBtn}</div>}
           </div>
 
-          <div className="rounded-2xl border border-stone-200 bg-white p-5 text-sm leading-relaxed text-stone-500 dark:border-white/10 dark:bg-white/5 dark:text-stone-400">
-            Either of you can play, pause or skip, and it follows on both screens. Send a reaction
-            anytime.
+          <div className="flex h-[24rem] flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white dark:border-white/10 dark:bg-white/5">
+            <div className="shrink-0 border-b border-stone-200 px-5 py-3 text-sm font-semibold dark:border-white/10">
+              Chat
+            </div>
+            <ChatBox messages={messages} onSend={sendChat} className="min-h-0 flex-1" />
           </div>
         </aside>
       </main>
