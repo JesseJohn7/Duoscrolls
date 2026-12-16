@@ -1,5 +1,6 @@
 import Link from "next/link";
 import ThemeToggle from "@/components/ThemeToggle";
+import InstallApp from "@/components/InstallApp";
 import { Reveal, SmoothScroll } from "@/components/Motion";
 
 function Phone({ who, time, tilt, delay }: { who: string; time: string; tilt: string; delay: string }) {
@@ -117,7 +118,7 @@ const features = [
     n: "03",
     title: "Join in seconds",
     text: "No heavy setup. Share a link and you are in the same room.",
-    points: ["Works in any modern browser", "Phone or computer", "Nothing to download"],
+    points: ["Works in any modern browser", "Phone or computer", "Install it like an app"],
   },
   {
     n: "04",
@@ -151,6 +152,10 @@ const faqs = [
     a: "Small drift is normal on slow connections. Duoscrolls re-syncs both players when the gap gets too big.",
   },
   {
+    q: "Can I install it like an app?",
+    a: "Yes. On Android or desktop Chrome, tap Install app at the top of this page. On iPhone, tap the Share button in Safari, then Add to Home Screen. Either way you get a real icon that opens full screen. It still needs the internet to sync with your partner.",
+  },
+  {
     q: "Do I need an account?",
     a: "No. Open the app, create a room and share the link.",
   },
@@ -180,6 +185,7 @@ export default function Home() {
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />
+            <InstallApp />
             <Link
               href="/app"
               className="inline-flex h-9 items-center rounded-full bg-[#c4766e] px-5 text-sm font-semibold text-white transition hover:bg-[#a85f58] active:scale-95"
@@ -229,7 +235,7 @@ export default function Home() {
 
           <Reveal delay={300}>
             <p className="mt-4 text-xs text-stone-500">
-              Free to try · Works in your browser · No app to install
+              Free to try · Works in your browser · Install it like an app
             </p>
           </Reveal>
 
