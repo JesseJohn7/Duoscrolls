@@ -34,38 +34,49 @@ export default function AppHome() {
   }
 
   return (
-    <div className="min-h-screen bg-[#faf6f3] text-[#1f1b1a]">
-      <header className="border-b border-stone-200/70 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-3">
-          <Link href="/" className="text-lg font-bold tracking-tight">
+    <div className="relative isolate min-h-dvh bg-[#faf6f3] text-[#1f1b1a]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-72 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(196,118,110,0.14),transparent)]" />
+
+      <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-[#faf6f3]/80 backdrop-blur-md">
+        <div className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between px-4 sm:px-5">
+          <Link href="/" className="text-base font-bold tracking-tight sm:text-lg">
             Duoscrolls
+          </Link>
+          <Link href="/" className="text-sm text-stone-500 hover:text-[#1f1b1a]">
+            Home
           </Link>
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-5 py-16">
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Watch together</h1>
-        <p className="mt-2 text-stone-600">
-          Start a new room, or join one with a code from your partner.
-        </p>
+      <main className="mx-auto w-full max-w-4xl px-4 py-10 sm:px-5 sm:py-20">
+        <div className="text-center sm:text-left">
+          <h1 className="text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">
+            Watch together
+          </h1>
+          <p className="mt-3 max-w-md text-base text-stone-600 sm:text-lg">
+            Start a new room, or join one with the code your partner sent you.
+          </p>
+        </div>
 
-        <div className="mt-10 grid gap-5 sm:grid-cols-2">
-          <div className="rounded-2xl border border-stone-200 bg-white p-6">
+        <div className="mt-10 grid gap-4 sm:mt-14 sm:grid-cols-2 sm:gap-5">
+          <div className="flex flex-col rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-7">
             <h2 className="text-lg font-semibold">Create a room</h2>
-            <p className="mt-2 text-sm text-stone-600">
+            <p className="mt-2 flex-1 text-sm leading-relaxed text-stone-600">
               You get a 6-character code to share with your partner.
             </p>
             <button
               onClick={createRoom}
-              className="mt-6 w-full rounded-full bg-[#c4766e] px-5 py-3 font-semibold text-white hover:bg-[#a85f58]"
+              className="mt-6 h-12 w-full touch-manipulation rounded-full bg-[#c4766e] px-5 font-semibold text-white transition hover:bg-[#a85f58] active:scale-[0.98]"
             >
               Create room
             </button>
           </div>
 
-          <div className="rounded-2xl border border-stone-200 bg-white p-6">
+          <div className="flex flex-col rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-7">
             <h2 className="text-lg font-semibold">Join a room</h2>
-            <p className="mt-2 text-sm text-stone-600">Enter the code your partner sent you.</p>
+            <p className="mt-2 text-sm leading-relaxed text-stone-600">
+              Enter the code your partner sent you.
+            </p>
             <input
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
@@ -73,13 +84,16 @@ export default function AppHome() {
                 if (e.key === "Enter") joinRoom();
               }}
               maxLength={6}
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder="ABC123"
-              className="mt-6 w-full rounded-xl border border-stone-300 px-4 py-3 text-center font-mono text-lg uppercase tracking-widest outline-none focus:border-[#c4766e]"
+              className="mt-5 h-12 w-full rounded-xl border border-stone-300 px-4 text-center font-mono text-lg uppercase tracking-[0.3em] outline-none transition focus:border-[#c4766e]"
             />
             {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
             <button
               onClick={joinRoom}
-              className="mt-4 w-full rounded-full bg-[#1f1b1a] px-5 py-3 font-semibold text-white hover:bg-stone-700"
+              className="mt-4 h-12 w-full touch-manipulation rounded-full bg-[#1f1b1a] px-5 font-semibold text-white transition hover:bg-stone-700 active:scale-[0.98]"
             >
               Join room
             </button>
