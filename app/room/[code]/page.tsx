@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import ThemeToggle from "@/components/ThemeToggle";
 
 type YTPlayer = {
   loadVideoById: (opts: { videoId: string; startSeconds?: number }) => void;
@@ -448,7 +449,7 @@ function RoomInner() {
     clearVideo();
     setChoosing(null);
     send("stop", { by: nameRef.current });
-    showToast("You stopped the video. Paste a new link.", 3000);
+    showToast("Video stopped. Paste a new link.", 3000);
   }
 
   async function leaveRoom() {
@@ -479,10 +480,13 @@ function RoomInner() {
 
   if (!entered) {
     return (
-      <div className="relative isolate flex min-h-dvh items-center justify-center bg-[#14110f] px-4 py-10 text-stone-100">
-        <div className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(196,118,110,0.18),transparent)]" />
-        <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-white/5 p-7 text-center shadow-2xl backdrop-blur sm:p-9">
-          <p className="text-sm font-medium italic text-[#d79a92]">Duoscrolls</p>
+      <div className="relative isolate flex min-h-dvh items-center justify-center bg-[#faf6f3] px-4 py-10 text-[#1f1b1a] dark:bg-[#14110f] dark:text-stone-100">
+        <div className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(196,118,110,0.16),transparent)]" />
+        <div className="absolute right-4 top-4">
+          <ThemeToggle />
+        </div>
+        <div className="w-full max-w-sm rounded-3xl border border-stone-200 bg-white p-7 text-center shadow-xl shadow-stone-200/60 sm:p-9 dark:border-white/10 dark:bg-white/5 dark:shadow-none">
+          <p className="text-sm font-medium italic text-[#c4766e]">Duoscrolls</p>
           <h1 className="mt-2 text-xl font-bold tracking-tight sm:text-2xl">You&apos;re in room</h1>
           <p className="mt-2 font-mono text-3xl tracking-[0.3em] sm:text-4xl">{code}</p>
           <input
@@ -493,11 +497,11 @@ function RoomInner() {
             }}
             maxLength={20}
             placeholder="Your name"
-            className="mt-7 h-12 w-full rounded-xl border border-white/10 bg-white/5 px-4 text-center text-base text-white outline-none transition placeholder:text-stone-500 focus:border-[#c4766e]"
+            className="mt-7 h-12 w-full rounded-xl border border-stone-300 bg-transparent px-4 text-center text-base outline-none transition placeholder:text-stone-400 focus:border-[#c4766e] dark:border-white/10 dark:bg-white/5 dark:placeholder:text-stone-500"
           />
           <button
             onClick={enterRoom}
-            className="mt-3 h-12 w-full touch-manipulation rounded-full bg-[#c4766e] px-5 font-semibold text-white transition hover:bg-[#d0857d] active:scale-[0.98]"
+            className="mt-3 h-12 w-full touch-manipulation rounded-full bg-[#c4766e] px-5 font-semibold text-white transition hover:bg-[#a85f58] active:scale-[0.98]"
           >
             Enter room
           </button>
@@ -514,27 +518,26 @@ function RoomInner() {
   const syncBadge = hasVideo ? (
     <span
       className={`rounded-full px-3 py-1 text-xs font-medium ${
-        syncing ? "bg-amber-400/15 text-amber-300" : "bg-[#7fa38a]/15 text-[#9cc3a7]"
+        syncing
+          ? "bg-amber-100 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300"
+          : "bg-[#e3efe7] text-[#4f7a5c] dark:bg-[#7fa38a]/15 dark:text-[#9cc3a7]"
       }`}
     >
       {syncing ? "Syncing..." : "In sync"}
     </span>
   ) : null;
 
-  const controls = hasVideo ? (
-    <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm leading-relaxed text-stone-300">
-        Want a different video? Stop this one first and the other person will be told.
-      </p>
-      <button
-        onClick={stopVideo}
-        className="h-11 shrink-0 touch-manipulation rounded-full border border-[#c4766e]/60 px-6 text-sm font-semibold text-[#e3a199] transition hover:bg-[#c4766e]/10 active:scale-95"
-      >
-        Stop video
-      </button>
-    </div>
-  ) : (
-    <div>
+  const changeBtn = hasVideo ? (
+    <button
+      onClick={stopVideo}
+      className="h-8 touch-manipulation rounded-full border border-stone-300 px-3 text-xs font-medium text-stone-600 transition hover:bg-stone-100 active:scale-95 dark:border-white/15 dark:text-stone-300 dark:hover:bg-white/10"
+    >
+      Change video
+    </button>
+  ) : null;
+
+  const pasteBox = !hasVideo ? (
+    <div className="px-4 sm:px-0">
       <div className="flex gap-2">
         <input
           value={link}
@@ -547,22 +550,22 @@ function RoomInner() {
           autoCorrect="off"
           spellCheck={false}
           placeholder="Paste a YouTube link"
-          className="h-12 min-w-0 flex-1 rounded-full border border-white/10 bg-white/5 px-5 text-base text-white outline-none transition placeholder:text-stone-500 focus:border-[#c4766e]"
+          className="h-12 min-w-0 flex-1 rounded-full border border-stone-300 bg-white px-5 text-base outline-none transition placeholder:text-stone-400 focus:border-[#c4766e] dark:border-white/10 dark:bg-white/5 dark:placeholder:text-stone-500"
         />
         <button
           onClick={submitLink}
-          className="h-12 shrink-0 touch-manipulation rounded-full bg-[#c4766e] px-6 font-semibold text-white transition hover:bg-[#d0857d] active:scale-95 sm:px-8"
+          className="h-12 shrink-0 touch-manipulation rounded-full bg-[#c4766e] px-6 font-semibold text-white transition hover:bg-[#a85f58] active:scale-95 sm:px-8"
         >
           Play
         </button>
       </div>
-      {linkError && <p className="mt-2 px-2 text-sm text-red-400">{linkError}</p>}
+      {linkError && <p className="mt-2 px-2 text-sm text-red-500">{linkError}</p>}
     </div>
-  );
+  ) : null;
 
   return (
-    <div className="relative isolate flex min-h-dvh flex-col bg-[#14110f] text-stone-100">
-      <div className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(196,118,110,0.16),transparent)]" />
+    <div className="relative isolate flex min-h-dvh flex-col bg-[#faf6f3] text-[#1f1b1a] dark:bg-[#14110f] dark:text-stone-100">
+      <div className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-80 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(196,118,110,0.14),transparent)]" />
 
       <style>{`
         @keyframes floatUp {
@@ -579,20 +582,22 @@ function RoomInner() {
       )}
 
       {confirmLeave && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm sm:items-center">
-          <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#1f1b1a] p-6 text-center shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-sm sm:items-center">
+          <div className="w-full max-w-sm rounded-3xl border border-stone-200 bg-white p-6 text-center shadow-2xl dark:border-white/10 dark:bg-[#1f1b1a]">
             <h2 className="text-xl font-bold tracking-tight">Leave this room?</h2>
-            <p className="mt-2 text-sm text-stone-400">The other person will be told that you left.</p>
+            <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">
+              The other person will be told that you left.
+            </p>
             <div className="mt-6 flex gap-3">
               <button
                 onClick={() => setConfirmLeave(false)}
-                className="h-12 flex-1 touch-manipulation rounded-full border border-white/15 font-semibold transition hover:bg-white/5 active:scale-95"
+                className="h-12 flex-1 touch-manipulation rounded-full border border-stone-300 font-semibold transition hover:bg-stone-50 active:scale-95 dark:border-white/15 dark:hover:bg-white/5"
               >
                 Stay
               </button>
               <button
                 onClick={leaveRoom}
-                className="h-12 flex-1 touch-manipulation rounded-full bg-[#c4766e] font-semibold text-white transition hover:bg-[#d0857d] active:scale-95"
+                className="h-12 flex-1 touch-manipulation rounded-full bg-[#c4766e] font-semibold text-white transition hover:bg-[#a85f58] active:scale-95"
               >
                 Leave room
               </button>
@@ -601,23 +606,23 @@ function RoomInner() {
         </div>
       )}
 
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#14110f]/80 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-[#faf6f3]/80 backdrop-blur-md dark:border-white/10 dark:bg-[#14110f]/80">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:px-5">
           <span className="text-base font-bold tracking-tight sm:text-lg">Duoscrolls</span>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <button
               onClick={copyInvite}
-              className="flex h-9 touch-manipulation items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 transition hover:bg-white/10 active:scale-95"
+              className="flex h-9 touch-manipulation items-center gap-2 rounded-full border border-stone-300 bg-white px-3 transition hover:bg-stone-50 active:scale-95 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
             >
               {copied ? (
-                <span className="text-sm font-medium text-[#9cc3a7]">Copied!</span>
+                <span className="text-sm font-medium text-[#4f7a5c] dark:text-[#9cc3a7]">Copied!</span>
               ) : (
                 <>
                   <span className="font-mono text-sm tracking-[0.2em]">{code}</span>
-                  <span className="hidden text-xs text-stone-400 sm:inline">Copy link</span>
                   <svg
                     viewBox="0 0 24 24"
-                    className="h-4 w-4 fill-none stroke-stone-300"
+                    className="h-4 w-4 fill-none stroke-stone-500 dark:stroke-stone-300"
                     strokeWidth="2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -630,10 +635,19 @@ function RoomInner() {
             </button>
             <button
               onClick={() => setConfirmLeave(true)}
-              className="h-9 touch-manipulation rounded-full border border-[#c4766e]/60 px-4 text-sm font-medium text-[#e3a199] transition hover:bg-[#c4766e]/10 active:scale-95"
+              aria-label="Leave room"
+              className="flex h-9 touch-manipulation items-center justify-center gap-2 rounded-full border border-[#c4766e]/50 px-3 text-sm font-medium text-[#b5605a] transition hover:bg-[#c4766e]/10 active:scale-95 dark:text-[#e3a199]"
             >
-              <span className="sm:hidden">Leave</span>
-              <span className="hidden sm:inline">Leave room</span>
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4 fill-none stroke-current"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+              </svg>
+              <span className="hidden sm:inline">Leave</span>
             </button>
           </div>
         </div>
@@ -642,7 +656,7 @@ function RoomInner() {
       <main className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-4 pb-8 sm:px-5 sm:pt-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6">
         <div className="min-w-0 space-y-4">
           {/* Compact status row for phones and tablets */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 text-sm text-stone-400 sm:px-0 sm:pt-0 lg:hidden">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 text-sm text-stone-500 sm:px-0 sm:pt-0 lg:hidden dark:text-stone-400">
             <span className="flex items-center gap-2">
               <span className={`h-2 w-2 rounded-full ${statusColor}`} />
               {statusLabel}
@@ -651,31 +665,34 @@ function RoomInner() {
               {members.map((m, i) => (
                 <span
                   key={`${m}-${i}`}
-                  className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs font-medium text-stone-200"
+                  className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-xs font-medium text-stone-700 dark:border-white/10 dark:bg-white/5 dark:text-stone-200"
                 >
                   {m}
                 </span>
               ))}
             </span>
-            <span className="ml-auto">{syncBadge}</span>
+            <span className="ml-auto flex items-center gap-2">
+              {syncBadge}
+              {changeBtn}
+            </span>
           </div>
 
-          <div className="px-4 sm:px-0">{controls}</div>
+          {pasteBox}
 
-          <div className="relative aspect-video w-full overflow-hidden bg-black shadow-2xl shadow-black/40 sm:rounded-2xl sm:ring-1 sm:ring-white/10">
+          <div className="relative aspect-video w-full overflow-hidden bg-black shadow-2xl shadow-stone-400/30 sm:rounded-2xl sm:ring-1 sm:ring-black/5 dark:shadow-black/40 dark:sm:ring-white/10">
             <div ref={containerRef} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full" />
 
             {!hasVideo && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#2a2220] to-[#14110f] px-6 text-center">
-                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/10 text-stone-200">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-white to-stone-100 px-6 text-center dark:from-[#2a2220] dark:to-[#14110f]">
+                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-stone-900/5 text-stone-600 dark:bg-white/10 dark:text-stone-200">
                   <svg viewBox="0 0 24 24" className="h-6 w-6 fill-current">
                     <path d="M8 5v14l11-7z" />
                   </svg>
                 </div>
-                <p className="text-base font-medium text-stone-100 sm:text-lg">
+                <p className="text-base font-medium sm:text-lg">
                   {choosing ? `${choosing} is picking a new video` : "Nothing playing yet"}
                 </p>
-                <p className="text-sm text-stone-400">
+                <p className="text-sm text-stone-500 dark:text-stone-400">
                   {choosing ? "You can paste a link above too." : "Paste a YouTube link above to start"}
                 </p>
               </div>
@@ -697,7 +714,7 @@ function RoomInner() {
               <button
                 key={e}
                 onClick={() => sendReaction(e)}
-                className="h-12 touch-manipulation rounded-2xl border border-white/10 bg-white/5 text-2xl transition hover:bg-white/10 active:scale-90"
+                className="h-12 touch-manipulation rounded-2xl border border-stone-200 bg-white text-2xl transition hover:bg-stone-50 active:scale-90 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
               >
                 {e}
               </button>
@@ -707,28 +724,29 @@ function RoomInner() {
 
         {/* Side panel for laptops and desktops */}
         <aside className="hidden space-y-4 lg:block">
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
+          <div className="rounded-2xl border border-stone-200 bg-white p-5 dark:border-white/10 dark:bg-white/5">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-stone-200">In this room</h2>
+              <h2 className="text-sm font-semibold">In this room</h2>
               {syncBadge}
             </div>
-            <p className="mt-1 flex items-center gap-2 text-xs text-stone-400">
+            <p className="mt-1 flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
               <span className={`h-2 w-2 rounded-full ${statusColor}`} />
               {statusLabel}
             </p>
             <ul className="mt-4 space-y-3">
               {members.map((m, i) => (
                 <li key={`${m}-${i}`} className="flex items-center gap-3">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#c4766e]/20 text-sm font-semibold text-[#e3a199]">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#c4766e]/15 text-sm font-semibold text-[#b5605a] dark:bg-[#c4766e]/20 dark:text-[#e3a199]">
                     {m.charAt(0).toUpperCase()}
                   </span>
                   <span className="truncate text-sm">{m}</span>
                 </li>
               ))}
             </ul>
+            {changeBtn && <div className="mt-5">{changeBtn}</div>}
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-5 text-sm leading-relaxed text-stone-400">
+          <div className="rounded-2xl border border-stone-200 bg-white p-5 text-sm leading-relaxed text-stone-500 dark:border-white/10 dark:bg-white/5 dark:text-stone-400">
             Either of you can play, pause or skip, and it follows on both screens. Send a reaction
             anytime.
           </div>
@@ -740,7 +758,7 @@ function RoomInner() {
 
 export default function RoomPage() {
   return (
-    <Suspense fallback={<div className="min-h-dvh bg-[#14110f]" />}>
+    <Suspense fallback={<div className="min-h-dvh bg-[#faf6f3] dark:bg-[#14110f]" />}>
       <RoomInner />
     </Suspense>
   );
