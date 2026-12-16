@@ -94,7 +94,7 @@ function RoomInner() {
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState("");
   const [hasVideo, setHasVideo] = useState(false);
-    const [isHost, setIsHost] = useState(false);
+  const [isHost, setIsHost] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [floaters, setFloaters] = useState<{ id: number; emoji: string; left: number }[]>([]);
@@ -124,7 +124,7 @@ function RoomInner() {
     }
   }, []);
 
-    useEffect(() => {
+  useEffect(() => {
     try {
       setIsHost(localStorage.getItem(`duoscrolls-host-${code}`) === "1");
     } catch {
@@ -372,6 +372,7 @@ function RoomInner() {
   }
 
   function submitLink() {
+    if (!isHost) return;
     const id = extractVideoId(link);
     if (!id) {
       setLinkError("That doesn't look like a YouTube link.");
@@ -403,6 +404,7 @@ function RoomInner() {
           <p className="text-sm font-medium italic text-[#c4766e]">Duoscrolls</p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight">You&apos;re in room</h1>
           <p className="mt-2 font-mono text-3xl tracking-[0.3em]">{code}</p>
+          {isHost && <p className="mt-2 text-xs font-medium text-[#c4766e]">You are the host</p>}
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -491,24 +493,32 @@ function RoomInner() {
           )}
         </div>
 
-        <div className="mb-4 flex gap-2">
-          <input
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") submitLink();
-            }}
-            placeholder="Paste a YouTube link"
-            className="flex-1 rounded-full border border-stone-300 bg-white px-5 py-3 text-sm outline-none focus:border-[#c4766e]"
-          />
-          <button
-            onClick={submitLink}
-            className="rounded-full bg-[#c4766e] px-6 py-3 text-sm font-semibold text-white hover:bg-[#a85f58]"
-          >
-            Play
-          </button>
-        </div>
-        {linkError && <p className="mb-4 text-sm text-red-600">{linkError}</p>}
+        {isHost ? (
+          <>
+            <div className="mb-4 flex gap-2">
+              <input
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") submitLink();
+                }}
+                placeholder="Paste a YouTube link"
+                className="flex-1 rounded-full border border-stone-300 bg-white px-5 py-3 text-sm outline-none focus:border-[#c4766e]"
+              />
+              <button
+                onClick={submitLink}
+                className="rounded-full bg-[#c4766e] px-6 py-3 text-sm font-semibold text-white hover:bg-[#a85f58]"
+              >
+                Play
+              </button>
+            </div>
+            {linkError && <p className="mb-4 text-sm text-red-600">{linkError}</p>}
+          </>
+        ) : (
+          <p className="mb-4 text-sm text-stone-500">
+            Only the room host picks the video. You can still play, pause and skip.
+          </p>
+        )}
 
         <div className="relative aspect-video overflow-hidden rounded-2xl bg-black shadow-xl shadow-stone-300/50">
           <div ref={containerRef} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full" />
@@ -516,7 +526,9 @@ function RoomInner() {
           {!hasVideo && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-white text-stone-500">
               <p className="font-medium text-stone-700">Nothing playing yet</p>
-              <p className="text-sm">Paste a YouTube link above to start</p>
+              <p className="text-sm">
+                {isHost ? "Paste a YouTube link above to start" : "Waiting for the host to pick a video"}
+              </p>
             </div>
           )}
 
@@ -552,7 +564,6 @@ function RoomInner() {
     </div>
   );
 }
-
 
 export default function RoomPage() {
   return (
