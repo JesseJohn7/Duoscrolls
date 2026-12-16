@@ -1,12 +1,13 @@
 import Link from "next/link";
+import ThemeToggle from "@/components/ThemeToggle";
 
 function Phone({ who, time, tilt }: { who: string; time: string; tilt: string }) {
   return (
     <div
-      className={`w-44 shrink-0 rounded-[2rem] bg-[#1f1b1a] p-1.5 shadow-2xl shadow-stone-400/40 sm:w-52 ${tilt}`}
+      className={`w-36 shrink-0 rounded-[2rem] bg-[#1f1b1a] p-1.5 shadow-2xl shadow-stone-400/40 sm:w-52 dark:bg-stone-700 dark:shadow-black/50 ${tilt}`}
     >
-      <div className="overflow-hidden rounded-[1.6rem] bg-white">
-        <div className="flex items-center justify-between px-3 py-2 text-[10px] font-medium text-stone-500">
+      <div className="overflow-hidden rounded-[1.6rem] bg-white dark:bg-[#1f1b1a]">
+        <div className="flex items-center justify-between px-3 py-2 text-[10px] font-medium text-stone-500 dark:text-stone-400">
           <span>{who}</span>
           <span className="flex items-center gap-1">
             <span className="relative flex h-2 w-2">
@@ -74,8 +75,8 @@ function Phone({ who, time, tilt }: { who: string; time: string; tilt: string })
         </div>
 
         <div className="px-3 pb-3 pt-2.5">
-          <div className="h-2 w-3/4 rounded bg-stone-200" />
-          <div className="mt-1.5 h-2 w-1/2 rounded bg-stone-100" />
+          <div className="h-2 w-3/4 rounded bg-stone-200 dark:bg-white/10" />
+          <div className="mt-1.5 h-2 w-1/2 rounded bg-stone-100 dark:bg-white/5" />
         </div>
       </div>
     </div>
@@ -106,9 +107,9 @@ const features = [
   },
   {
     n: "02",
-    title: "Shared queue",
-    text: "Build a watchlist together and move to the next video at the same time.",
-    points: ["Both of you can add links", "Reorder before you play", "Next video loads for both"],
+    title: "Live room",
+    text: "See who is in the room, and get told the moment someone joins, leaves or changes the video.",
+    points: ["Join and leave notices", "Change the video without leaving", "Emoji reactions for both screens"],
   },
   {
     n: "03",
@@ -143,45 +144,44 @@ const faqs = [
   },
   {
     q: "Do I need an account?",
-    a: "The goal is no. Open the app, create a room and share the link.",
+    a: "No. Open the app, create a room and share the link.",
   },
 ];
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-white text-[#1f1b1a]">
+    <div className="min-h-dvh bg-white text-[#1f1b1a] dark:bg-[#14110f] dark:text-stone-100">
       {/* Nav */}
-      <header className="sticky top-0 z-20 border-b border-stone-200/70 bg-white/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
-          <Link href="/" className="text-lg font-bold tracking-tight">
+      <header className="sticky top-0 z-20 border-b border-stone-200/70 bg-white/80 backdrop-blur dark:border-white/10 dark:bg-[#14110f]/80">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-5">
+          <Link href="/" className="text-base font-bold tracking-tight sm:text-lg">
             Duoscrolls
           </Link>
-          <nav className="hidden items-center gap-6 text-sm text-stone-600 sm:flex">
-            <a href="#how" className="hover:text-[#1f1b1a]">How it works</a>
-            <a href="#features" className="hover:text-[#1f1b1a]">Features</a>
-            <a href="#faq" className="hover:text-[#1f1b1a]">FAQ</a>
+          <nav className="hidden items-center gap-6 text-sm text-stone-600 md:flex dark:text-stone-400">
+            <a href="#how" className="hover:text-[#1f1b1a] dark:hover:text-white">How it works</a>
+            <a href="#features" className="hover:text-[#1f1b1a] dark:hover:text-white">Features</a>
+            <a href="#faq" className="hover:text-[#1f1b1a] dark:hover:text-white">FAQ</a>
           </nav>
-          <Link
-            href="/app"
-            className="rounded-full bg-[#1f1b1a] px-4 py-2 text-sm font-medium text-white hover:bg-stone-700"
-          >
-            Create a room
-          </Link>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link
+              href="/app"
+              className="inline-flex h-9 items-center rounded-full bg-[#c4766e] px-5 text-sm font-semibold text-white transition hover:bg-[#a85f58] active:scale-95"
+            >
+              Get started
+            </Link>
+          </div>
         </div>
       </header>
 
       {/* Hero */}
       <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-96 bg-gradient-to-b from-[#f7efeb] to-white" />
-        <div className="relative mx-auto max-w-6xl px-5 pb-16 pt-16 text-center sm:pt-24">
-          <a
-            href="#how"
-            className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-stone-600"
-          >
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-96 bg-gradient-to-b from-[#f7efeb] to-white dark:from-[#2a1f1d] dark:to-[#14110f]" />
+        <div className="relative mx-auto max-w-6xl px-4 pb-16 pt-14 text-center sm:px-5 sm:pt-24">
+          <span className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-stone-300">
             <span className="rounded-full bg-[#c4766e] px-2 py-0.5 text-white">New</span>
             YouTube sync is live
-            <span aria-hidden>→</span>
-          </a>
+          </span>
 
           <h1 className="mx-auto mt-6 max-w-3xl text-5xl font-extrabold leading-[1.05] tracking-tight sm:text-7xl">
             Scroll together.
@@ -189,29 +189,26 @@ export default function Home() {
             <span className="text-[#c4766e]">Miles apart.</span>
           </h1>
 
-          <p className="mx-auto mt-6 max-w-xl text-lg text-stone-600">
+          <p className="mx-auto mt-6 max-w-xl text-base text-stone-600 sm:text-lg dark:text-stone-400">
             Watch videos in perfect sync with the person you miss. One room, two screens, the same
             moment.
           </p>
 
-          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <div className="mt-8 flex justify-center">
             <Link
               href="/app"
-              className="rounded-full bg-[#c4766e] px-7 py-3 font-semibold text-white hover:bg-[#a85f58]"
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#c4766e] px-8 text-base font-semibold text-white shadow-lg shadow-[#c4766e]/25 transition hover:bg-[#a85f58] active:scale-95"
             >
-              Start a room
+              Get started
+              <span aria-hidden>→</span>
             </Link>
-            <a
-              href="#how"
-              className="rounded-full border border-stone-300 px-7 py-3 font-semibold text-stone-800 hover:bg-stone-50"
-            >
-              See how it works
-            </a>
           </div>
 
-          <p className="mt-4 text-xs text-stone-500">Free to try · Works in your browser · No app to install</p>
+          <p className="mt-4 text-xs text-stone-500 dark:text-stone-500">
+            Free to try · Works in your browser · No app to install
+          </p>
 
-          <div className="mt-14 flex items-center justify-center gap-4 sm:gap-8">
+          <div className="mt-14 flex items-center justify-center gap-3 sm:gap-8">
             <Phone who="You" time="1:24" tilt="-rotate-3" />
             <Phone who="Her" time="1:24" tilt="rotate-3" />
           </div>
@@ -219,21 +216,27 @@ export default function Home() {
       </section>
 
       {/* How it works */}
-      <section id="how" className="border-t border-stone-200/70 bg-[#faf6f3] py-20">
-        <div className="mx-auto max-w-6xl px-5">
+      <section
+        id="how"
+        className="border-t border-stone-200/70 bg-[#faf6f3] py-16 sm:py-20 dark:border-white/10 dark:bg-[#1a1614]"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-5">
           <p className="text-sm font-medium italic text-[#c4766e]">How it works</p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
             From room to watching together
           </h2>
 
-          <ol className="mt-10 grid gap-5 sm:grid-cols-3">
+          <ol className="mt-10 grid gap-4 sm:grid-cols-3 sm:gap-5">
             {steps.map((s, i) => (
-              <li key={s.title} className="rounded-2xl border border-stone-200 bg-white p-6">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f3e1de] text-sm font-bold text-[#a85f58]">
+              <li
+                key={s.title}
+                className="rounded-2xl border border-stone-200 bg-white p-6 dark:border-white/10 dark:bg-white/5"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f3e1de] text-sm font-bold text-[#a85f58] dark:bg-[#c4766e]/20 dark:text-[#e3a199]">
                   {i + 1}
                 </span>
                 <h3 className="mt-4 text-lg font-semibold">{s.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-stone-600">{s.text}</p>
+                <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-400">{s.text}</p>
               </li>
             ))}
           </ol>
@@ -241,22 +244,25 @@ export default function Home() {
       </section>
 
       {/* Features */}
-      <section id="features" className="py-20">
-        <div className="mx-auto max-w-6xl px-5">
+      <section id="features" className="py-16 sm:py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-5">
           <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Made for two</h2>
-          <p className="mt-3 max-w-xl text-stone-600">
+          <p className="mt-3 max-w-xl text-stone-600 dark:text-stone-400">
             Everything you need to share a video night across any distance.
           </p>
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2">
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 sm:gap-5">
             {features.map((f) => (
-              <div key={f.n} className="rounded-2xl border border-stone-200 p-7">
+              <div
+                key={f.n}
+                className="rounded-2xl border border-stone-200 p-6 sm:p-7 dark:border-white/10 dark:bg-white/5"
+              >
                 <div className="flex items-center justify-between">
                   <h3 className="text-xl font-semibold">{f.title}</h3>
-                  <span className="font-mono text-sm text-stone-400">{f.n}</span>
+                  <span className="font-mono text-sm text-stone-400 dark:text-stone-500">{f.n}</span>
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-stone-600">{f.text}</p>
-                <ul className="mt-4 space-y-2 text-sm text-stone-700">
+                <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-400">{f.text}</p>
+                <ul className="mt-4 space-y-2 text-sm text-stone-700 dark:text-stone-300">
                   {f.points.map((p) => (
                     <li key={p} className="flex items-center gap-2">
                       <span className="text-[#7fa38a]">✓</span>
@@ -271,13 +277,13 @@ export default function Home() {
       </section>
 
       {/* Trust */}
-      <section className="bg-[#1f1b1a] py-20 text-white">
-        <div className="mx-auto max-w-6xl px-5">
+      <section className="bg-[#1f1b1a] py-16 text-white sm:py-20 dark:bg-[#1a1614]">
+        <div className="mx-auto max-w-6xl px-4 sm:px-5">
           <p className="text-sm font-medium italic text-[#d79a92]">Simple by design</p>
           <h2 className="mt-2 max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">
             Your videos stay on their original platform
           </h2>
-          <div className="mt-10 grid gap-5 sm:grid-cols-3">
+          <div className="mt-10 grid gap-4 sm:grid-cols-3 sm:gap-5">
             {[
               ["No re-hosting", "Each of you streams from YouTube directly. Nothing is copied or stored by Duoscrolls."],
               ["Signals only", "The only thing shared between you is play, pause and the current time."],
@@ -293,17 +299,17 @@ export default function Home() {
       </section>
 
       {/* FAQ */}
-      <section id="faq" className="py-20">
-        <div className="mx-auto max-w-3xl px-5">
+      <section id="faq" className="py-16 sm:py-20">
+        <div className="mx-auto max-w-3xl px-4 sm:px-5">
           <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Common questions</h2>
-          <div className="mt-8 divide-y divide-stone-200 border-y border-stone-200">
+          <div className="mt-8 divide-y divide-stone-200 border-y border-stone-200 dark:divide-white/10 dark:border-white/10">
             {faqs.map((f) => (
               <details key={f.q} className="group py-4">
                 <summary className="flex cursor-pointer list-none items-center justify-between font-medium">
                   {f.q}
                   <span className="ml-4 text-[#c4766e] transition group-open:rotate-45">+</span>
                 </summary>
-                <p className="mt-3 text-sm leading-relaxed text-stone-600">{f.a}</p>
+                <p className="mt-3 text-sm leading-relaxed text-stone-600 dark:text-stone-400">{f.a}</p>
               </details>
             ))}
           </div>
@@ -311,27 +317,25 @@ export default function Home() {
       </section>
 
       {/* CTA */}
-      <section className="px-5 pb-20">
-        <div className="mx-auto max-w-6xl rounded-3xl bg-[#c4766e] px-6 py-14 text-center text-white">
-          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Distance is just a number.
-          </h2>
+      <section className="px-4 pb-16 sm:px-5 sm:pb-20">
+        <div className="mx-auto max-w-6xl rounded-3xl bg-[#c4766e] px-6 py-12 text-center text-white sm:py-14">
+          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Distance is just a number.</h2>
           <p className="mx-auto mt-3 max-w-md text-[#f7e6e3]">
             Make a room, send the link and press play together.
           </p>
           <Link
             href="/app"
-            className="mt-7 inline-block rounded-full bg-white px-7 py-3 font-semibold text-[#a85f58] hover:bg-[#faf1ef]"
+            className="mt-7 inline-flex h-12 items-center rounded-full bg-white px-8 font-semibold text-[#a85f58] transition hover:bg-[#faf1ef] active:scale-95"
           >
-            Start a room
+            Get started
           </Link>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-stone-200 py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 text-sm text-stone-500 sm:flex-row">
-          <span className="font-semibold text-[#1f1b1a]">Duoscrolls</span>
+      <footer className="border-t border-stone-200 py-8 dark:border-white/10">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 text-sm text-stone-500 sm:flex-row sm:px-5 dark:text-stone-400">
+          <span className="font-semibold text-[#1f1b1a] dark:text-stone-100">Duoscrolls</span>
           <span>© 2026 Duoscrolls. Watch together, from anywhere.</span>
         </div>
       </footer>
