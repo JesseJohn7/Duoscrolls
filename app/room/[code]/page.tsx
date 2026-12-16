@@ -526,12 +526,20 @@ function RoomInner() {
       {syncing ? "Syncing..." : "In sync"}
     </span>
   ) : null;
-
   const changeBtn = hasVideo ? (
     <button
       onClick={stopVideo}
-      className="h-8 touch-manipulation rounded-full border border-stone-300 px-3 text-xs font-medium text-stone-600 transition hover:bg-stone-100 active:scale-95 dark:border-white/15 dark:text-stone-300 dark:hover:bg-white/10"
+      className="flex h-9 touch-manipulation items-center gap-1.5 rounded-full border border-[#c4766e]/50 bg-[#c4766e]/10 px-4 text-xs font-semibold text-[#b5605a] transition hover:bg-[#c4766e]/20 active:scale-95 dark:text-[#e3a199]"
     >
+      <svg
+        viewBox="0 0 24 24"
+        className="h-3.5 w-3.5 fill-none stroke-current"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" />
+      </svg>
       Change video
     </button>
   ) : null;
