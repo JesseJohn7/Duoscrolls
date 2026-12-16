@@ -150,10 +150,13 @@ const faqs = [
 
 export default function Home() {
   return (
-    <div className="min-h-dvh bg-white text-[#1f1b1a] dark:bg-[#14110f] dark:text-stone-100">
+    <div className="relative isolate min-h-dvh bg-white text-[#1f1b1a] dark:bg-[#14110f] dark:text-stone-100">
+      {/* Page glow, runs behind the nav so the nav matches the page */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[34rem] bg-gradient-to-b from-[#f7efeb] to-white dark:from-[#2a1f1d] dark:to-[#14110f]" />
+
       {/* Nav */}
-      <header className="sticky top-0 z-20 border-b border-stone-200/70 bg-white/80 backdrop-blur dark:border-white/10 dark:bg-[#14110f]/80">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-5">
+      <header>
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-5">
           <Link href="/" className="text-base font-bold tracking-tight sm:text-lg">
             Duoscrolls
           </Link>
@@ -175,9 +178,8 @@ export default function Home() {
       </header>
 
       {/* Hero */}
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-96 bg-gradient-to-b from-[#f7efeb] to-white dark:from-[#2a1f1d] dark:to-[#14110f]" />
-        <div className="relative mx-auto max-w-6xl px-4 pb-16 pt-14 text-center sm:px-5 sm:pt-24">
+      <section className="overflow-hidden">
+        <div className="mx-auto max-w-6xl px-4 pb-16 pt-12 text-center sm:px-5 sm:pt-20">
           <span className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-stone-300">
             <span className="rounded-full bg-[#c4766e] px-2 py-0.5 text-white">New</span>
             YouTube sync is live
@@ -204,7 +206,7 @@ export default function Home() {
             </Link>
           </div>
 
-          <p className="mt-4 text-xs text-stone-500 dark:text-stone-500">
+          <p className="mt-4 text-xs text-stone-500">
             Free to try · Works in your browser · No app to install
           </p>
 
