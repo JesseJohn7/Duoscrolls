@@ -19,6 +19,8 @@ type YTPlayer = {
 
 type LoadRequest = { videoId: string; startSeconds: number; autoplay: boolean };
 
+import Queue, { type QueueItem } from "@/components/Queue";
+
 type ChatMessage = { id: string; by: string; text: string; ts: number; mine: boolean };
 
 declare global {
@@ -33,6 +35,7 @@ declare global {
 const REACTIONS = ["❤️", "😂", "😮", "🔥", "👏"];
 const MAX_CHAT = 200;
 const MAX_TEXT = 500;
+const MAX_QUEUE = 20;
 
 function loadYouTubeApi(): Promise<void> {
   return new Promise((resolve) => {
@@ -205,6 +208,10 @@ function RoomInner() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const queueRef = useRef<QueueItem[]>([]);
+  const playedRef = useRef(new Set<string>());
+  const playNextRef = useRef(() => {});
 
   const channelRef = useRef<RealtimeChannel | null>(null);
   const playerRef = useRef<YTPlayer | null>(null);
@@ -304,6 +311,34 @@ function RoomInner() {
     [chatKey]
   );
 
+  const updateQueue = useCallback((next: QueueItem[]) => {
+    queueRef.current = next.slice(0, MAX_QUEUE);
+    setQueue(queueRef.current);
+  }, []);
+
+  // Adds items from either person, skipping ones already listed or played
+  const mergeQueue = useCallback(
+    (incoming: unknown) => {
+      if (!Array.isArray(incoming)) return;
+      const next = [...queueRef.current];
+      for (const x of incoming) {
+        if (!x || typeof x.uid !== "string" || !/^[\w-]{11}$/.test(x.videoId)) continue;
+        if (playedRef.current.has(x.uid) || next.some((q) => q.uid === x.uid)) continue;
+        next.push({ uid: x.uid, videoId: x.videoId, by: String(x.by || "Guest").slice(0, 20) });
+      }
+      updateQueue(next);
+    },
+    [updateQueue]
+  );
+
+  const dropFromQueue = useCallback(
+    (uid: string) => {
+      playedRef.current.add(uid);
+      updateQueue(queueRef.current.filter((q) => q.uid !== uid));
+    },
+    [updateQueue]
+  );
+
   const clearVideo = useCallback(() => {
     if (playerRef.current) {
       try {
@@ -324,6 +359,10 @@ function RoomInner() {
       const p = playerRef.current;
       if (!p) return;
       if (Date.now() < ignoreUntilRef.current) return;
+      if (state === 0) {
+        playNextRef.current();
+        return;
+      }
       if (state === 1 || state === 2) {
         leaderRef.current = true;
         send("sync", {
@@ -422,6 +461,24 @@ function RoomInner() {
     [guard, flashSyncing, showToast]
   );
 
+  const playItem = useCallback(
+    (item: QueueItem) => {
+      dropFromQueue(item.uid);
+      setChoosing(null);
+      leaderRef.current = true;
+      loadVideo(item.videoId, 0, true);
+      send("next", { item, by: nameRef.current });
+    },
+    [dropFromQueue, loadVideo, send]
+  );
+
+  useEffect(() => {
+    playNextRef.current = () => {
+      const item = queueRef.current[0];
+      if (item) playItem(item);
+    };
+  }, [playItem]);
+
   useEffect(() => {
     if (!entered) return;
 
@@ -445,6 +502,7 @@ function RoomInner() {
           const who = newPresences?.[0]?.name || "Someone";
           showToast(`${who} joined the room`, 3000);
         }
+        if (queueRef.current.length) send("queue-add", { items: queueRef.current });
         const p = playerRef.current;
         const id = currentVideoRef.current;
         if (!p || !id) return;
@@ -470,6 +528,20 @@ function RoomInner() {
           payload.playing !== false
         );
         if (payload.by) showToast(`${payload.by} loaded a video`);
+      })
+      .on("broadcast", { event: "queue-add" }, ({ payload }) => mergeQueue(payload?.items))
+      .on("broadcast", { event: "queue-remove" }, ({ payload }) => {
+        if (typeof payload?.uid === "string") dropFromQueue(payload.uid);
+      })
+      .on("broadcast", { event: "next" }, ({ payload }) => {
+        const item = payload?.item;
+        if (!item || typeof item.uid !== "string" || !/^[\w-]{11}$/.test(item.videoId)) return;
+        // Both players can finish together, so only load an item once
+        if (playedRef.current.has(item.uid)) return;
+        dropFromQueue(item.uid);
+        leaderRef.current = false;
+        setChoosing(null);
+        loadVideo(item.videoId, 0, true);
       })
       .on("broadcast", { event: "stop" }, ({ payload }) => {
         const who = payload?.by || "Your partner";
@@ -518,7 +590,7 @@ function RoomInner() {
       creatingRef.current = false;
       pendingRef.current = null;
     };
-  }, [entered, code, loadVideo, applySync, addFloater, flashSyncing, showToast, send, clearVideo, guard, pushMessage]);
+  }, [entered, code, loadVideo, applySync, addFloater, flashSyncing, showToast, send, clearVideo, guard, pushMessage, mergeQueue, dropFromQueue]);
 
   // Watches for seeks and sends a time check every few seconds
   useEffect(() => {
@@ -604,6 +676,27 @@ function RoomInner() {
     loadVideo(id, 0, true);
     send("load", { videoId: id, time: 0, playing: true, by: nameRef.current });
     showToast("You loaded a video");
+  }
+
+  function addToQueue(value: string): boolean {
+    const videoId = extractVideoId(value);
+    if (!videoId) {
+      showToast("That doesn't look like a YouTube link.");
+      return false;
+    }
+    if (queueRef.current.length >= MAX_QUEUE) {
+      showToast("The queue is full");
+      return false;
+    }
+    const item = { uid: crypto.randomUUID(), videoId, by: nameRef.current };
+    mergeQueue([item]);
+    send("queue-add", { items: [item] });
+    return true;
+  }
+
+  function removeFromQueue(uid: string) {
+    dropFromQueue(uid);
+    send("queue-remove", { uid });
   }
 
   function stopVideo() {
@@ -988,6 +1081,8 @@ function RoomInner() {
               </button>
             ))}
           </div>
+
+          <Queue items={queue} onAdd={addToQueue} onPlay={playItem} onRemove={removeFromQueue} />
         </div>
 
         {/* Side panel for laptops and desktops */}
