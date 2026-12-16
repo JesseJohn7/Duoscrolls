@@ -94,6 +94,7 @@ function RoomInner() {
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState("");
   const [hasVideo, setHasVideo] = useState(false);
+    const [isHost, setIsHost] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [floaters, setFloaters] = useState<{ id: number; emoji: string; left: number }[]>([]);
