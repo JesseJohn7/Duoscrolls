@@ -82,7 +82,7 @@ function applyLoad(p: YTPlayer, r: LoadRequest) {
   }
 }
 
-export default function RoomPage() {
+function RoomInner() {
   const params = useParams<{ code: string }>();
   const code = String(params.code).toUpperCase();
 
