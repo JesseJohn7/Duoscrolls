@@ -1,8 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { useParams } from "next/navigation";
-import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
@@ -83,6 +82,7 @@ function applyLoad(p: YTPlayer, r: LoadRequest) {
 }
 
 function RoomInner() {
+  const router = useRouter();
   const params = useParams<{ code: string }>();
   const code = String(params.code).toUpperCase();
 
@@ -94,7 +94,8 @@ function RoomInner() {
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState("");
   const [hasVideo, setHasVideo] = useState(false);
-  const [isHost, setIsHost] = useState(false);
+  const [choosing, setChoosing] = useState<string | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [floaters, setFloaters] = useState<{ id: number; emoji: string; left: number }[]>([]);
@@ -111,6 +112,8 @@ function RoomInner() {
   const lastTimeRef = useRef(0);
   const lastTickRef = useRef(0);
   const lastBeatRef = useRef(0);
+  const leavingRef = useRef(false);
+  const readyRef = useRef(false);
   const floaterId = useRef(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -124,14 +127,6 @@ function RoomInner() {
     }
   }, []);
 
-  useEffect(() => {
-    try {
-      setIsHost(localStorage.getItem(`duoscrolls-host-${code}`) === "1");
-    } catch {
-      setIsHost(false);
-    }
-  }, [code]);
-
   const guard = useCallback((ms: number) => {
     ignoreUntilRef.current = Date.now() + ms;
   }, []);
@@ -140,10 +135,10 @@ function RoomInner() {
     channelRef.current?.send({ type: "broadcast", event, payload });
   }, []);
 
-  const showToast = useCallback((text: string) => {
+  const showToast = useCallback((text: string, ms = 2200) => {
     setToast(text);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2200);
+    toastTimer.current = setTimeout(() => setToast(null), ms);
   }, []);
 
   const flashSyncing = useCallback(() => {
@@ -157,6 +152,21 @@ function RoomInner() {
     const left = 8 + Math.random() * 84;
     setFloaters((f) => [...f, { id, emoji, left }]);
     setTimeout(() => setFloaters((f) => f.filter((x) => x.id !== id)), 2400);
+  }, []);
+
+  const clearVideo = useCallback(() => {
+    if (playerRef.current) {
+      try {
+        playerRef.current.destroy();
+      } catch {
+        // ignore
+      }
+      playerRef.current = null;
+    }
+    currentVideoRef.current = null;
+    pendingRef.current = null;
+    leaderRef.current = false;
+    setHasVideo(false);
   }, []);
 
   const handleStateChange = useCallback(
@@ -279,8 +289,12 @@ function RoomInner() {
           .map((m) => m.name || "Guest");
         setMembers(list);
       })
-      .on("presence", { event: "join" }, ({ key }) => {
+      .on("presence", { event: "join" }, ({ key, newPresences }) => {
         if (key === clientId) return;
+        if (readyRef.current) {
+          const who = newPresences?.[0]?.name || "Someone";
+          showToast(`${who} joined the room`, 3000);
+        }
         const p = playerRef.current;
         const id = currentVideoRef.current;
         if (!p || !id) return;
@@ -290,9 +304,15 @@ function RoomInner() {
           playing: p.getPlayerState() === 1,
         });
       })
+      .on("presence", { event: "leave" }, ({ key, leftPresences }) => {
+        if (key === clientId) return;
+        const who = leftPresences?.[0]?.name || "Your partner";
+        showToast(`${who} left the room`, 3500);
+      })
       .on("broadcast", { event: "load" }, ({ payload }) => {
         if (!payload || typeof payload.videoId !== "string") return;
         leaderRef.current = false;
+        setChoosing(null);
         flashSyncing();
         loadVideo(
           payload.videoId,
@@ -300,6 +320,13 @@ function RoomInner() {
           payload.playing !== false
         );
         if (payload.by) showToast(`${payload.by} loaded a video`);
+      })
+      .on("broadcast", { event: "stop" }, ({ payload }) => {
+        const who = payload?.by || "Your partner";
+        guard(2000);
+        clearVideo();
+        setChoosing(who);
+        showToast(`${who} stopped the video to pick a new one`, 3500);
       })
       .on("broadcast", { event: "sync" }, ({ payload }) => applySync(payload))
       .on("broadcast", { event: "reaction" }, ({ payload }) => {
@@ -309,12 +336,16 @@ function RoomInner() {
         if (state === "SUBSCRIBED") {
           setStatus("connected");
           await channel.track({ name: nameRef.current, joinedAt: Date.now() });
+          setTimeout(() => {
+            readyRef.current = true;
+          }, 1500);
         } else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") {
           setStatus("error");
         }
       });
 
     return () => {
+      readyRef.current = false;
       supabase.removeChannel(channel);
       channelRef.current = null;
       if (playerRef.current) {
@@ -324,7 +355,7 @@ function RoomInner() {
       creatingRef.current = false;
       pendingRef.current = null;
     };
-  }, [entered, code, loadVideo, applySync, addFloater, flashSyncing, showToast, send]);
+  }, [entered, code, loadVideo, applySync, addFloater, flashSyncing, showToast, send, clearVideo, guard]);
 
   // Watches for seeks and sends a time check every few seconds
   useEffect(() => {
@@ -360,6 +391,32 @@ function RoomInner() {
     return () => clearInterval(id);
   }, [entered, send]);
 
+  // Stops the back button and tab close from silently leaving the room
+  useEffect(() => {
+    if (!entered) return;
+
+    window.history.pushState(null, "", window.location.href);
+
+    const onPop = () => {
+      if (leavingRef.current) return;
+      window.history.pushState(null, "", window.location.href);
+      setConfirmLeave(true);
+    };
+
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (leavingRef.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [entered]);
+
   function enterRoom() {
     const finalName = name.trim() || "Guest";
     nameRef.current = finalName;
@@ -372,7 +429,6 @@ function RoomInner() {
   }
 
   function submitLink() {
-    if (!isHost) return;
     const id = extractVideoId(link);
     if (!id) {
       setLinkError("That doesn't look like a YouTube link.");
@@ -380,10 +436,30 @@ function RoomInner() {
     }
     setLinkError("");
     setLink("");
+    setChoosing(null);
     leaderRef.current = true;
     loadVideo(id, 0, true);
     send("load", { videoId: id, time: 0, playing: true, by: nameRef.current });
     showToast("You loaded a video");
+  }
+
+  function stopVideo() {
+    guard(2000);
+    clearVideo();
+    setChoosing(null);
+    send("stop", { by: nameRef.current });
+    showToast("You stopped the video. Paste a new link.", 3000);
+  }
+
+  async function leaveRoom() {
+    leavingRef.current = true;
+    setConfirmLeave(false);
+    try {
+      await channelRef.current?.untrack();
+    } catch {
+      // ignore
+    }
+    router.push("/app");
   }
 
   function sendReaction(emoji: string) {
@@ -404,7 +480,6 @@ function RoomInner() {
           <p className="text-sm font-medium italic text-[#c4766e]">Duoscrolls</p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight">You&apos;re in room</h1>
           <p className="mt-2 font-mono text-3xl tracking-[0.3em]">{code}</p>
-          {isHost && <p className="mt-2 text-xs font-medium text-[#c4766e]">You are the host</p>}
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -436,12 +511,41 @@ function RoomInner() {
         }
       `}</style>
 
+      {toast && (
+        <div className="pointer-events-none fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full bg-black/80 px-5 py-2 text-sm text-white shadow-lg backdrop-blur">
+          {toast}
+        </div>
+      )}
+
+      {confirmLeave && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-5">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-7 text-center shadow-2xl">
+            <h2 className="text-xl font-bold tracking-tight">Leave this room?</h2>
+            <p className="mt-2 text-sm text-stone-600">
+              The other person will be told that you left.
+            </p>
+            <div className="mt-6 flex gap-3">
+              <button
+                onClick={() => setConfirmLeave(false)}
+                className="flex-1 rounded-full border border-stone-300 px-5 py-3 font-semibold hover:bg-stone-50"
+              >
+                Stay
+              </button>
+              <button
+                onClick={leaveRoom}
+                className="flex-1 rounded-full bg-[#c4766e] px-5 py-3 font-semibold text-white hover:bg-[#a85f58]"
+              >
+                Leave room
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <header className="border-b border-stone-200/70 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-3">
-          <Link href="/" className="text-lg font-bold tracking-tight">
-            Duoscrolls
-          </Link>
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-5 py-3">
+          <span className="text-lg font-bold tracking-tight">Duoscrolls</span>
+          <div className="flex items-center gap-2 sm:gap-3">
             <span className="rounded-full bg-stone-100 px-3 py-1 font-mono text-sm tracking-widest">
               {code}
             </span>
@@ -450,6 +554,12 @@ function RoomInner() {
               className="rounded-full bg-[#1f1b1a] px-4 py-1.5 text-sm font-medium text-white hover:bg-stone-700"
             >
               {copied ? "Copied!" : "Copy invite link"}
+            </button>
+            <button
+              onClick={() => setConfirmLeave(true)}
+              className="rounded-full border border-[#c4766e] px-4 py-1.5 text-sm font-medium text-[#c4766e] hover:bg-[#f7efeb]"
+            >
+              Leave room
             </button>
           </div>
         </div>
@@ -493,7 +603,19 @@ function RoomInner() {
           )}
         </div>
 
-        {isHost ? (
+        {hasVideo ? (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-3 text-sm">
+            <span className="text-stone-600">
+              Want a different video? Stop this one first and the other person will be told.
+            </span>
+            <button
+              onClick={stopVideo}
+              className="shrink-0 rounded-full border border-[#c4766e] px-4 py-2 font-semibold text-[#c4766e] hover:bg-[#f7efeb]"
+            >
+              Stop video
+            </button>
+          </div>
+        ) : (
           <>
             <div className="mb-4 flex gap-2">
               <input
@@ -514,27 +636,21 @@ function RoomInner() {
             </div>
             {linkError && <p className="mb-4 text-sm text-red-600">{linkError}</p>}
           </>
-        ) : (
-          <p className="mb-4 text-sm text-stone-500">
-            Only the room host picks the video. You can still play, pause and skip.
-          </p>
         )}
 
         <div className="relative aspect-video overflow-hidden rounded-2xl bg-black shadow-xl shadow-stone-300/50">
           <div ref={containerRef} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full" />
 
           {!hasVideo && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-white text-stone-500">
-              <p className="font-medium text-stone-700">Nothing playing yet</p>
-              <p className="text-sm">
-                {isHost ? "Paste a YouTube link above to start" : "Waiting for the host to pick a video"}
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-white px-4 text-center text-stone-500">
+              <p className="font-medium text-stone-700">
+                {choosing ? `${choosing} is picking a new video` : "Nothing playing yet"}
               </p>
-            </div>
-          )}
-
-          {toast && (
-            <div className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 rounded-full bg-black/70 px-4 py-1.5 text-sm text-white backdrop-blur">
-              {toast}
+              <p className="text-sm">
+                {choosing
+                  ? "You can paste a link above too."
+                  : "Paste a YouTube link above to start"}
+              </p>
             </div>
           )}
 
