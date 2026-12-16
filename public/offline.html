@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline | Duoscrolls</title>
+    <style>
+      :root { color-scheme: light dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: #faf6f3;
+        color: #1f1b1a;
+      }
+      h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.02em; }
+      p { margin: 0 0 24px; color: #6b625e; line-height: 1.5; }
+      button {
+        height: 48px;
+        padding: 0 32px;
+        border: 0;
+        border-radius: 999px;
+        background: #c4766e;
+        color: #fff;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:active { transform: scale(0.97); }
+      @media (prefers-color-scheme: dark) {
+        body { background: #14110f; color: #f5f5f4; }
+        p { color: #a8a29e; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>You're offline</h1>
+      <p>Duoscrolls needs the internet to sync with your partner.<br />Check your connection and try again.</p>
+      <button onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>
