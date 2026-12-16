@@ -543,3 +543,12 @@ function RoomInner() {
     </div>
   );
 }
+
+
+export default function RoomPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#faf6f3]" />}>
+      <RoomInner />
+    </Suspense>
+  );
+}
