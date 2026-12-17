@@ -5,8 +5,6 @@ import type { IncomingFile } from "@/hooks/usePlayerSync";
 import { formatBytes } from "@/lib/format";
 import { videoKey, loadVideo, saveVideo, clearVideo } from "@/lib/videoStore";
 
-type Picked = { name: string; size: number };
-
 export default function FilePrompt({
   incoming,
   onPick,
@@ -15,40 +13,52 @@ export default function FilePrompt({
   onPick: (file: File) => string | null;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [saved, setSaved] = useState<File | null>(null);
+  const onPickRef = useRef(onPick);
   const [error, setError] = useState("");
-  const [picked, setPicked] = useState<Picked | null>(null);
+  const [restoring, setRestoring] = useState(true);
 
-  // Look for a saved copy, but only OFFER it. Never use it automatically.
+  useEffect(() => {
+    onPickRef.current = onPick;
+  });
+
+  // Restore the saved video if this exact file was picked before
   useEffect(() => {
     let cancelled = false;
+
+    // never leave the button disabled if storage hangs
+    const timer = setTimeout(() => {
+      if (!cancelled) setRestoring(false);
+    }, 3000);
+
     loadVideo(videoKey(incoming.name, incoming.size))
       .then((file) => {
-        if (!cancelled && file) setSaved(file);
+        if (cancelled || !file) return;
+        const err = onPickRef.current(file);
+        if (err) {
+          setError(err);
+          void clearVideo();
+        }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timer);
+        if (!cancelled) setRestoring(false);
+      });
+
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [incoming.name, incoming.size]);
 
-  function accept(file: File, fromSaved = false) {
+  function handle(file: File | undefined) {
+    if (!file) return;
     const err = onPick(file);
-    if (err) {
-      setError(err);
-      setPicked({ name: file.name, size: file.size });
-      if (fromSaved) {
-        setSaved(null);
-        void clearVideo();
-      }
-      return;
+    setError(err ?? "");
+    if (!err) {
+      saveVideo(videoKey(file.name, file.size), file).catch(() => {});
     }
-    setError("");
-    setPicked(null);
-    if (!fromSaved) saveVideo(videoKey(file.name, file.size), file).catch(() => {});
   }
-
-  const sizeMismatch = picked ? picked.size !== incoming.size : false;
 
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-3 px-4 py-6 text-center sm:max-w-md sm:gap-4 sm:px-6">
@@ -72,84 +82,34 @@ export default function FilePrompt({
         {incoming.name} · {formatBytes(incoming.size)}
       </p>
 
+      <p className="text-xs text-stone-500 sm:text-sm dark:text-stone-400">
+        Pick the same file from your device. Nothing is uploaded.
+      </p>
+
       <input
         ref={inputRef}
         type="file"
         accept="video/*"
         className="hidden"
         onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) accept(f);
+          handle(e.target.files?.[0]);
           e.target.value = "";
         }}
       />
 
-      {saved ? (
-        <div className="flex w-full flex-col items-center gap-2 rounded-2xl border border-stone-300 p-3 sm:p-4 dark:border-stone-700">
-          <p className="text-sm font-medium">We found this video saved on your device</p>
-          <p className="text-xs text-stone-500 dark:text-stone-400">Use it?</p>
-          <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
-            <button
-              type="button"
-              onClick={() => accept(saved, true)}
-              className="h-11 w-full touch-manipulation rounded-full bg-[#c4766e] px-6 font-semibold text-white transition hover:bg-[#a85f58] active:scale-95 sm:w-auto"
-            >
-              Use saved video
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSaved(null);
-                inputRef.current?.click();
-              }}
-              className="h-11 w-full touch-manipulation rounded-full border border-stone-300 px-6 font-medium transition active:scale-95 sm:w-auto dark:border-stone-600"
-            >
-              Choose another
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <p className="text-xs text-stone-500 sm:text-sm dark:text-stone-400">
-            Do you want to choose the video now? Pick the same file from your device.
-            Nothing is uploaded.
-          </p>
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="h-12 w-full touch-manipulation rounded-full bg-[#c4766e] px-7 font-semibold text-white transition hover:bg-[#a85f58] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4766e] active:scale-95 sm:w-auto sm:min-w-44"
-          >
-            {picked ? "Try another file" : "Choose file"}
-          </button>
-        </>
-      )}
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        disabled={restoring}
+        className="h-12 w-full touch-manipulation rounded-full bg-[#c4766e] px-7 font-semibold text-white transition hover:bg-[#a85f58] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c4766e] active:scale-95 disabled:opacity-60 sm:w-auto sm:min-w-44"
+      >
+        {restoring ? "Checking…" : "Choose file"}
+      </button>
 
       {error && (
-        <div
-          role="alert"
-          className="w-full rounded-xl border border-red-400/40 bg-red-500/10 p-3 text-left text-sm"
-        >
-          <p className="font-semibold text-red-600 dark:text-red-400">
-            {sizeMismatch ? "That's not the same file" : "Couldn't use that file"}
-          </p>
-          <p className="mt-1 text-red-600/90 dark:text-red-300">{error}</p>
-          {picked && (
-            <dl className="mt-2 space-y-1 text-xs text-stone-600 [overflow-wrap:anywhere] dark:text-stone-300">
-              <div>
-                <dt className="inline font-medium">You picked: </dt>
-                <dd className="inline">
-                  {picked.name} · {formatBytes(picked.size)}
-                </dd>
-              </div>
-              <div>
-                <dt className="inline font-medium">Needed: </dt>
-                <dd className="inline">
-                  {incoming.name} · {formatBytes(incoming.size)}
-                </dd>
-              </div>
-            </dl>
-          )}
-        </div>
+        <p role="alert" className="text-sm text-red-500">
+          {error}
+        </p>
       )}
     </div>
   );
