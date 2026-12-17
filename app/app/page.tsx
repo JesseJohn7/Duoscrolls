@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ThemeToggle from "@/components/ThemeToggle";
+import { SchedulePlanner } from "@/components/Schedule";
 
 const CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -97,6 +98,10 @@ export default function AppHome() {
               Join room
             </button>
           </div>
+        </div>
+
+        <div className="mt-4 sm:mt-5">
+          <SchedulePlanner getPath={() => `/room/${makeCode()}`} />
         </div>
       </main>
     </div>
