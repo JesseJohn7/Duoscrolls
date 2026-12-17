@@ -194,6 +194,7 @@ function RoomInner() {
   const chatKey = `duoscrolls-chat-${code}`;
 
   const [entered, setEntered] = useState(false);
+  const [full, setFull] = useState(false);
   const [name, setName] = useState("");
   const [status, setStatus] = useState<"connecting" | "connected" | "error">("connecting");
   const [members, setMembers] = useState<string[]>([]);
@@ -483,7 +484,16 @@ function RoomInner() {
   useEffect(() => {
     if (!entered) return;
 
-    const clientId = crypto.randomUUID();
+    // Same ID after a refresh, so you aren't counted as a third person
+    let clientId: string = crypto.randomUUID();
+    try {
+      const key = `duoscrolls:client:${code}`;
+      clientId = sessionStorage.getItem(key) || clientId;
+      sessionStorage.setItem(key, clientId);
+    } catch {
+      // Storage blocked: use the new ID
+    }
+    let checked = false;
     const channel = supabase.channel(`room:${code}`, {
       config: { presence: { key: clientId } },
     });
@@ -492,6 +502,15 @@ function RoomInner() {
     channel
       .on("presence", { event: "sync" }, () => {
         const state = channel.presenceState<{ name?: string }>();
+        // Checked once, on arrival: two others already here means no seat
+        if (!checked) {
+          checked = true;
+          if (Object.keys(state).filter((k) => k !== clientId).length >= 2) {
+            setFull(true);
+            setEntered(false);
+            return;
+          }
+        }
         const list = Object.values(state)
           .flat()
           .map((m) => m.name || "Guest");
@@ -771,6 +790,17 @@ function RoomInner() {
     } catch {
       showToast("Couldn't copy. Copy the address bar instead.", 3000);
     }
+  }
+
+  if (full) {
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#faf6f3] p-6 text-center text-[#1f1b1a] dark:bg-[#14110f] dark:text-stone-100">
+        <h1 className="text-2xl font-bold">This room is full</h1>
+        <p className="max-w-sm text-stone-500">Two people are already watching. If one of them is you, close the other tab and try again in a moment.</p>
+        <button onClick={() => location.reload()} className="h-12 rounded-full bg-[#c4766e] px-6 font-semibold text-white">Try again</button>
+        <a href="/app" className="text-sm underline">Start your own room</a>
+      </main>
+    );
   }
 
   if (!entered) {
