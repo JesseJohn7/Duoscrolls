@@ -21,6 +21,7 @@ type LoadRequest = { videoId: string; startSeconds: number; autoplay: boolean };
 
 import Queue, { type QueueItem } from "@/components/Queue";
 import { SchedulePlanner } from "@/components/Schedule";
+import { useRoomAnalytics } from "@/lib/analytics";
 
 type ChatMessage = { id: string; by: string; text: string; ts: number; mine: boolean };
 
@@ -791,6 +792,8 @@ function RoomInner() {
       showToast("Couldn't copy. Copy the address bar instead.", 3000);
     }
   }
+
+  useRoomAnalytics(code, entered, members.length, () => playerRef.current?.getPlayerState?.() === 1);
 
   if (full) {
     return (
