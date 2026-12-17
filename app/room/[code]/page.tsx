@@ -20,6 +20,7 @@ type YTPlayer = {
 type LoadRequest = { videoId: string; startSeconds: number; autoplay: boolean };
 
 import Queue, { type QueueItem } from "@/components/Queue";
+import { SchedulePlanner } from "@/components/Schedule";
 
 type ChatMessage = { id: string; by: string; text: string; ts: number; mine: boolean };
 
@@ -1083,6 +1084,8 @@ function RoomInner() {
           </div>
 
           <Queue items={queue} onAdd={addToQueue} onPlay={playItem} onRemove={removeFromQueue} />
+
+          <SchedulePlanner />
         </div>
 
         {/* Side panel for laptops and desktops */}
