@@ -27,29 +27,74 @@ function addToCalendar(at: number, url: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export function SchedulePlanner() {
+type Plan = { at: number; path: string };
+
+const KEY = "duoscrolls:plans";
+// Plans stay listed for 3 hours after they start, so late arrivals can still open them
+const active = (p: Plan) => typeof p?.at === "number" && typeof p.path === "string" && p.path.startsWith("/room/") && p.at > Date.now() - 3 * 3600_000;
+
+function readPlans(): Plan[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || "[]");
+    return Array.isArray(saved) ? saved.filter(active).sort((x, y) => x.at - y.at) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePlans(plans: Plan[]) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(plans));
+  } catch {
+    // Storage blocked: the plan still works for this visit
+  }
+}
+
+function tonight(daysAhead: number) {
+  const d = new Date();
+  d.setDate(d.getDate() + daysAhead);
+  d.setHours(21, 0, 0, 0);
+  return d;
+}
+
+// datetime-local wants local time, not UTC
+const toInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
+export function SchedulePlanner({ getPath }: { getPath?: () => string }) {
   const [time, setTime] = useState("");
-  const [plan, setPlan] = useState<{ at: number; url: string } | null>(null);
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [note, setNote] = useState("");
+
+  useEffect(() => {
+    const load = setTimeout(() => setPlans(readPlans()), 0);
+    return () => clearTimeout(load);
+  }, []);
+
+  function save(next: Plan[]) {
+    setPlans(next);
+    writePlans(next);
+  }
 
   function create() {
     const at = new Date(time).getTime();
     if (!at || at <= Date.now()) {
-      setPlan(null);
       setNote("Pick a time in the future.");
       return;
     }
-    setPlan({ at, url: `${location.origin}${location.pathname}?at=${at}` });
-    setNote("");
+    const path = getPath ? getPath() : location.pathname;
+    save([...plans.filter((p) => p.path !== path), { at, path }].sort((x, y) => x.at - y.at));
+    setTime("");
+    setNote("Saved. Now send the invite to your person.");
   }
 
-  async function share() {
-    if (!plan) return;
-    const text = `Watch with me on DuoScrolls, ${format(plan.at)}`;
+  const linkFor = (p: Plan) => `${location.origin}${p.path}?at=${p.at}`;
+
+  async function share(p: Plan) {
+    const text = `Watch with me on DuoScrolls, ${format(p.at)}`;
     try {
-      if (navigator.share) await navigator.share({ text, url: plan.url });
+      if (navigator.share) await navigator.share({ text, url: linkFor(p) });
       else {
-        await navigator.clipboard.writeText(`${text}\n${plan.url}`);
+        await navigator.clipboard.writeText(`${text}\n${linkFor(p)}`);
         setNote("Invite copied");
       }
     } catch {
@@ -58,29 +103,42 @@ export function SchedulePlanner() {
   }
 
   return (
-    <section className="mx-4 rounded-2xl border border-stone-200 bg-white p-4 sm:mx-0 dark:border-white/10 dark:bg-white/5">
-      <h2 className="text-sm font-semibold">Plan a watch night</h2>
-      <div className="mt-3 flex flex-wrap gap-2">
+    <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-white/5 dark:shadow-none">
+      <h2 className="text-lg font-semibold">Plan a watch night</h2>
+      <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">Pick a time, then send the invite.</p>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button onClick={() => setTime(toInput(tonight(0)))} className={secondary}>Tonight 9 PM</button>
+        <button onClick={() => setTime(toInput(tonight(1)))} className={secondary}>Tomorrow 9 PM</button>
+      </div>
+      <label className="mt-3 block text-sm font-medium">
+        Date and time
         <input
           type="datetime-local"
-          aria-label="Date and time"
           value={time}
-          onChange={(e) => {
-            setTime(e.target.value);
-            setPlan(null);
-          }}
-          className="h-11 min-w-0 flex-1 rounded-full border border-stone-300 bg-transparent px-4 text-base dark:border-white/10"
+          onChange={(e) => setTime(e.target.value)}
+          className="mt-1 h-12 w-full min-w-0 rounded-xl border border-stone-300 bg-transparent px-4 text-base dark:border-white/15"
         />
-        <button onClick={create} className={primary}>Create link</button>
-      </div>
-      {plan && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <p className="w-full text-sm">Set for {format(plan.at)}</p>
-          <button onClick={share} className={primary}>Share invite</button>
-          <button onClick={() => addToCalendar(plan.at, plan.url)} className={secondary}>Add to calendar</button>
-        </div>
-      )}
+      </label>
+      <button onClick={create} className={`${primary} mt-3 w-full`}>Schedule</button>
       {note && <p role="status" className="mt-2 text-sm text-stone-500">{note}</p>}
+
+      {plans.length > 0 && (
+        <ul className="mt-4 space-y-3">
+          {plans.map((p) => (
+            <li key={p.path} className="rounded-2xl border border-stone-200 p-3 dark:border-white/10">
+              <p className="text-sm font-semibold">{format(p.at)}</p>
+              <p className="text-xs text-stone-500">Room {p.path.split("/").pop()}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button onClick={() => share(p)} className={primary}>Share invite</button>
+                <button onClick={() => addToCalendar(p.at, linkFor(p))} className={secondary}>Add to calendar</button>
+                <a href={`${p.path}?at=${p.at}`} className={`${secondary} inline-flex items-center`}>Open</a>
+                <button onClick={() => save(plans.filter((x) => x.path !== p.path))} className={`${button} text-stone-500`}>Remove</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
