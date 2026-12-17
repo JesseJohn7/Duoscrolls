@@ -30,7 +30,7 @@ function RoomInner() {
   const [name, setName] = useState("");
   const [copied, setCopied] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-
+  const [confirmChange, setConfirmChange] = useState(false);
   const nameRef = useRef("Guest");
   const eventRef = useRef<(e: RoomEvent) => void>(() => { });
 
@@ -119,6 +119,19 @@ function RoomInner() {
         onLeave={leaveRoom}
       />
 
+              <ConfirmDialog
+          open={confirmChange && player.hasVideo}
+          title="Change the video?"
+          message="The current video will stop for everyone in the room."
+          confirmLabel="Yes, change"
+          cancelLabel="Keep watching"
+          onCancel={() => setConfirmChange(false)}
+          onConfirm={() => {
+            setConfirmChange(false);
+            player.stopVideo();
+          }}
+        />
+
       <ChatSheet
         open={chat.chatOpen}
         unread={chat.unread}
@@ -192,7 +205,7 @@ function RoomInner() {
             </span>
             <span className="ml-auto flex items-center gap-2">
               {player.hasVideo && <SyncBadge syncing={player.syncing} />}
-              {player.hasVideo && <ChangeVideoButton onClick={player.stopVideo} />}
+              {player.hasVideo && <ChangeVideoButton onClick={() => setConfirmChange(true)} />}
             </span>
           </div>
 
@@ -227,7 +240,7 @@ function RoomInner() {
           status={room.status}
           hasVideo={player.hasVideo}
           syncing={player.syncing}
-          onChangeVideo={player.stopVideo}
+          onChangeVideo={() => setConfirmChange(true)}
           messages={chat.messages}
           onSend={chat.sendChat}
         />
