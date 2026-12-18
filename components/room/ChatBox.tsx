@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_TEXT } from "@/hooks/useRoomChat";
 import type { ChatMessage } from "@/hooks/useRoomChat";
+import TypingIndicator from "./TypingIndicator";
 
 function formatTime(ts: number) {
   return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -10,11 +11,17 @@ function formatTime(ts: number) {
 
 export default function ChatBox({
   messages,
+  typers,
   onSend,
+  onTyping,
+  onStopTyping,
   className = "",
 }: {
   messages: ChatMessage[];
+  typers: string[];
   onSend: (text: string) => boolean;
+  onTyping: () => void;
+  onStopTyping: () => void;
   className?: string;
 }) {
   const [text, setText] = useState("");
@@ -23,12 +30,15 @@ export default function ChatBox({
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length]);
+  }, [messages.length, typers.length]);
 
   function submit() {
     const t = text.trim();
     if (!t) return;
-    if (onSend(t)) setText("");
+    if (onSend(t)) {
+      setText("");
+      onStopTyping();
+    }
   }
 
   return (
@@ -65,12 +75,19 @@ export default function ChatBox({
             </span>
           </div>
         ))}
+
+        <TypingIndicator names={typers} />
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-t border-stone-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10">
         <input
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            const value = e.target.value;
+            setText(value);
+            if (value.trim()) onTyping();
+            else onStopTyping();
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") submit();
           }}
