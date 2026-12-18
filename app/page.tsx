@@ -208,7 +208,7 @@ export default function Home() {
 
           <Reveal delay={80}>
             <h1 className="mx-auto mt-6 max-w-3xl text-5xl font-extrabold leading-[1.05] tracking-tight sm:text-7xl">
-              Scroll together.
+              Watch together.
               <br />
               <span className="text-[#c4766e]">Miles apart.</span>
             </h1>

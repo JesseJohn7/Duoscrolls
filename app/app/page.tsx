@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ThemeToggle from "@/components/ThemeToggle";
-
+import { trackRoomCreated } from "@/lib/analytics";
 const CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 function makeCode() {
@@ -20,8 +20,10 @@ export default function AppHome() {
   const [joinCode, setJoinCode] = useState("");
   const [error, setError] = useState("");
 
-  function createRoom() {
-    router.push(`/room/${makeCode()}`);
+   function createRoom() {
+    const code = makeCode();
+    trackRoomCreated(code);
+    router.push(`/room/${code}`);
   }
 
   function joinRoom() {

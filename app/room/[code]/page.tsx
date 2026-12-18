@@ -18,6 +18,7 @@ import { useRoomChannel } from "@/hooks/useRoomChannel";
 import type { RoomEvent } from "@/hooks/useRoomChannel";
 import { useRoomChat } from "@/hooks/useRoomChat";
 import { useToast } from "@/hooks/useToast";
+import { useRoomAnalytics } from "@/lib/analytics";
 
 const ROOM_EVENTS = ["load", "stop", "sync", "file-ready", "reaction", "chat"];
 
@@ -45,6 +46,7 @@ function RoomInner() {
     showToast,
   });
   const reactions = useReactions({ send: room.send, nameRef });
+    useRoomAnalytics(code, entered, room.members.length, player.isPlaying);
   const leaveGuard = useLeaveGuard({
     enabled: entered,
     onBackAttempt: () => setConfirmLeave(true),

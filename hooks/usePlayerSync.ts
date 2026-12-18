@@ -407,5 +407,6 @@ export function usePlayerSync({
     acceptFile,
     stopVideo,
     handleEvent,
+     isPlaying: () => adapterRef.current?.getState() === "playing",
   };
 }
