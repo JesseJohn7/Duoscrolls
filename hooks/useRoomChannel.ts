@@ -30,17 +30,37 @@ export function useRoomChannel({
 }) {
   const [status, setStatus] = useState<Status>("connecting");
   const [members, setMembers] = useState<string[]>([]);
+  const [attempt, setAttempt] = useState(0); // NEW: bump this to reconnect
   const channelRef = useRef<RealtimeChannel | null>(null);
   const readyRef = useRef(false);
+  const clientIdRef = useRef<string | null>(null); // NEW: same id across reconnects
+  const failCountRef = useRef(0); // NEW
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null); // NEW
 
   useEffect(() => {
     if (!enabled) return;
 
-    const clientId = crypto.randomUUID();
+    let cancelled = false;
+    if (!clientIdRef.current) clientIdRef.current = crypto.randomUUID();
+    const clientId = clientIdRef.current;
+
+    setStatus("connecting");
+
     const channel = supabase.channel(`room:${code}`, {
       config: { presence: { key: clientId } },
     });
     channelRef.current = channel;
+
+    // NEW: try again after 1s, 2s, 4s ... up to 10s
+    const scheduleRetry = () => {
+      if (cancelled || retryTimerRef.current) return;
+      const delay = Math.min(1000 * 2 ** failCountRef.current, 10000);
+      failCountRef.current += 1;
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
+        if (!cancelled) setAttempt((n) => n + 1);
+      }, delay);
+    };
 
     channel
       .on("presence", { event: "sync" }, () => {
@@ -74,23 +94,58 @@ export function useRoomChannel({
     });
 
     channel.subscribe(async (state) => {
+      if (cancelled) return;
       if (state === "SUBSCRIBED") {
+        failCountRef.current = 0;
         setStatus("connected");
         await channel.track({ name: nameRef.current, joinedAt: Date.now() });
         setTimeout(() => {
           readyRef.current = true;
         }, 1500);
-      } else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") {
-        setStatus("error");
+      } else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT" || state === "CLOSED") {
+        // NEW: only show "error" after several failed tries while the tab is visible
+        const showError = failCountRef.current >= 3 && !document.hidden;
+        setStatus(showError ? "error" : "connecting");
+        scheduleRetry();
       }
     });
 
     return () => {
+      cancelled = true;
       readyRef.current = false;
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
       supabase.removeChannel(channel);
       channelRef.current = null;
     };
-  }, [enabled, code, nameRef, eventRef, events]);
+  }, [enabled, code, nameRef, eventRef, events, attempt]);
+
+  // NEW: when the tab comes back or the internet returns, reconnect right away
+  useEffect(() => {
+    if (!enabled) return;
+
+    function reconnectIfNeeded() {
+      if (document.hidden) return;
+      const state = String(channelRef.current?.state ?? "");
+      if (state !== "joined") {
+        failCountRef.current = 0;
+        if (retryTimerRef.current) {
+          clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = null;
+        }
+        setAttempt((n) => n + 1);
+      }
+    }
+
+    document.addEventListener("visibilitychange", reconnectIfNeeded);
+    window.addEventListener("online", reconnectIfNeeded);
+    return () => {
+      document.removeEventListener("visibilitychange", reconnectIfNeeded);
+      window.removeEventListener("online", reconnectIfNeeded);
+    };
+  }, [enabled]);
 
   const send = useCallback<SendFn>((event, payload) => {
     channelRef.current?.send({ type: "broadcast", event, payload });
