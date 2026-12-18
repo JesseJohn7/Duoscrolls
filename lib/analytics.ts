@@ -14,7 +14,7 @@ function deviceId(): string {
   }
 }
 
-function track(event: "join" | "paired" | "watch", room: string) {
+function track(event: "created" | "join" | "paired" | "watch", room: string) {
   // Skip local development so your own testing on localhost isn't counted
   if (location.hostname === "localhost") return;
   supabase
@@ -23,6 +23,11 @@ function track(event: "join" | "paired" | "watch", room: string) {
     .then(({ error }) => {
       if (error) console.warn("Analytics:", error.message);
     });
+}
+
+// Call when someone creates a new room
+export function trackRoomCreated(room: string) {
+  track("created", room);
 }
 
 export function useRoomAnalytics(room: string, entered: boolean, people: number, isPlaying: () => boolean) {
