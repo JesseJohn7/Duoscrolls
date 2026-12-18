@@ -52,6 +52,7 @@ export function usePlayerSync({
   const holdRef = useRef(false);
   const remoteRef = useRef(false);
   const wantPlayRef = useRef(false);
+  const hiddenRef = useRef(false); // NEW: true while this tab is minimised / in background
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -109,6 +110,10 @@ export function usePlayerSync({
   const handleStateChange = useCallback(
     (state: PlayState) => {
       if (state === "playing") setNeedsTap(false);
+      // NEW: never tell the partner anything while leaving the page,
+      // or while this tab is minimised (the browser pauses hidden videos by itself)
+      if (unmountedRef.current) return;
+      if (hiddenRef.current || (typeof document !== "undefined" && document.hidden)) return;
       const a = adapterRef.current;
       if (!a) return;
       if (Date.now() < ignoreUntilRef.current) return;
@@ -293,6 +298,15 @@ export function usePlayerSync({
         const playing = payload.playing !== false;
         const by = typeof payload.by === "string" ? payload.by : "Your partner";
 
+        // NEW: same video is already loaded here (for example after a reconnect).
+        // Don't reload it from the start, just jump to where your partner is.
+        const cur = currentRef.current;
+        if (adapterRef.current && cur && cur.kind === payload.kind && cur.id === payload.id) {
+          setIncoming(null);
+          applySync({ action: playing ? "play" : "pause", time, silent: true });
+          return;
+        }
+
         if (payload.kind === "youtube") {
           setIncoming(null);
           startHold();
@@ -430,6 +444,34 @@ export function usePlayerSync({
     }
   }, [guard, startHold, send, nameRef]);
 
+  // NEW: minimise / switch tab / lock screen, then come back.
+  // While away we say nothing. When back, we ask the room where everyone is
+  // and jump straight to that spot, no matter how many minutes passed.
+  useEffect(() => {
+    if (!enabled) return;
+
+    function onVisibility() {
+      // Forget the old timing so we never mistake "time away" for a seek
+      lastTickRef.current = 0;
+
+      if (document.hidden) {
+        hiddenRef.current = true;
+        return;
+      }
+
+      hiddenRef.current = false;
+      const a = adapterRef.current;
+      if (!a || !currentRef.current) return;
+
+      guard(1500);
+      startHold();
+      send("request-sync", { by: nameRef.current });
+    }
+
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [enabled, send, nameRef, guard, startHold]);
+
   // Watches for seeks and sends a time check every few seconds
   useEffect(() => {
     if (!enabled) return;
@@ -441,7 +483,9 @@ export function usePlayerSync({
       const state = a.getState();
       const elapsed = (now - lastTickRef.current) / 1000;
       const expected = lastTimeRef.current + (state === "playing" ? elapsed : 0);
-      const remote = now < ignoreUntilRef.current || holdRef.current;
+      // NEW: a hidden tab never counts as the person seeking
+      const remote =
+        now < ignoreUntilRef.current || holdRef.current || hiddenRef.current || document.hidden;
 
       if (
         !remote &&
