@@ -12,7 +12,10 @@ export default function SidePanel({
   syncing,
   onChangeVideo,
   messages,
+  typers, // NEW
   onSend,
+  onTyping, // NEW
+  onStopTyping, // NEW
 }: {
   members: string[];
   status: Status;
@@ -20,7 +23,10 @@ export default function SidePanel({
   syncing: boolean;
   onChangeVideo: () => void;
   messages: ChatMessage[];
+  typers: string[]; // NEW
   onSend: (text: string) => boolean;
+  onTyping: () => void; // NEW
+  onStopTyping: () => void; // NEW
 }) {
   return (
     <aside className="hidden space-y-4 lg:sticky lg:top-20 lg:block lg:self-start">
@@ -53,7 +59,14 @@ export default function SidePanel({
         <div className="shrink-0 border-b border-stone-200 px-5 py-3 text-sm font-semibold dark:border-white/10">
           Chat
         </div>
-        <ChatBox messages={messages} onSend={onSend} className="min-h-0 flex-1" />
+        <ChatBox
+          messages={messages}
+          typers={typers} // NEW
+          onSend={onSend}
+          onTyping={onTyping} // NEW
+          onStopTyping={onStopTyping} // NEW
+          className="min-h-0 flex-1"
+        />
       </div>
     </aside>
   );

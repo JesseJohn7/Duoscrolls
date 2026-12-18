@@ -27,10 +27,7 @@ export function useTyping({
       setTypers((list) => (list.includes(who) ? list : [...list, who]));
       const old = expireTimers.current.get(who);
       if (old) clearTimeout(old);
-      expireTimers.current.set(
-        who,
-        setTimeout(() => removeTyper(who), 4000)
-      );
+      expireTimers.current.set(who, setTimeout(() => removeTyper(who), 4000));
     },
     [removeTyper]
   );
@@ -70,6 +67,7 @@ export function useTyping({
       }
       if (e.type !== "broadcast") return;
       const by = typeof e.payload.by === "string" ? e.payload.by.slice(0, 20) : "Someone";
+      if (by === nameRef.current) return; // NEW: ignore my own events
       if (e.event === "typing") {
         if (e.payload.typing === true) addTyper(by);
         else removeTyper(by);
@@ -77,7 +75,7 @@ export function useTyping({
         removeTyper(by);
       }
     },
-    [addTyper, removeTyper]
+    [addTyper, removeTyper, nameRef]
   );
 
   useEffect(() => {

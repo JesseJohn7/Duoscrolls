@@ -7,14 +7,20 @@ export default function ChatSheet({
   open,
   unread,
   messages,
+  typers, // NEW
   onSend,
+  onTyping, // NEW
+  onStopTyping, // NEW
   onOpen,
   onClose,
 }: {
   open: boolean;
   unread: number;
   messages: ChatMessage[];
+  typers: string[]; // NEW
   onSend: (text: string) => boolean;
+  onTyping: () => void; // NEW
+  onStopTyping: () => void; // NEW
   onOpen: () => void;
   onClose: () => void;
 }) {
@@ -47,7 +53,14 @@ export default function ChatSheet({
                 </svg>
               </button>
             </div>
-            <ChatBox messages={messages} onSend={onSend} className="min-h-0 flex-1" />
+            <ChatBox
+              messages={messages}
+              typers={typers} // NEW
+              onSend={onSend}
+              onTyping={onTyping} // NEW
+              onStopTyping={onStopTyping} // NEW
+              className="min-h-0 flex-1"
+            />
           </div>
         </div>
       )}

@@ -19,8 +19,18 @@ import type { RoomEvent } from "@/hooks/useRoomChannel";
 import { useRoomCheck } from "@/hooks/useRoomCheck";
 import { useRoomChat } from "@/hooks/useRoomChat";
 import { useToast } from "@/hooks/useToast";
+import { useTyping } from "@/hooks/useTyping"; // NEW
 
-const ROOM_EVENTS = ["load", "stop", "sync", "request-sync", "file-ready", "reaction", "chat"];
+const ROOM_EVENTS = [
+  "load",
+  "stop",
+  "sync",
+  "request-sync",
+  "file-ready",
+  "reaction",
+  "chat",
+  "typing", // NEW
+];
 
 function RoomInner() {
   const router = useRouter();
@@ -47,6 +57,7 @@ function RoomInner() {
     nameRef,
     showToast,
   });
+  const typing = useTyping({ send: room.send, nameRef }); // NEW
   const reactions = useReactions({ send: room.send, nameRef });
   const leaveGuard = useLeaveGuard({
     enabled: entered,
@@ -60,6 +71,7 @@ function RoomInner() {
       if (e.type === "leave") showToast(`${e.name} left the room`, 3500);
       player.handleEvent(e);
       chat.handleEvent(e);
+      typing.handleEvent(e); // NEW
       reactions.handleEvent(e);
     };
   });
@@ -110,6 +122,7 @@ function RoomInner() {
   async function leaveRoom() {
     leaveGuard.allowLeave();
     setConfirmLeave(false);
+    typing.stopTyping(); // NEW
     chat.clear();
     await room.leave();
     router.push("/app");
@@ -159,7 +172,10 @@ function RoomInner() {
         open={chat.chatOpen}
         unread={chat.unread}
         messages={chat.messages}
+        typers={typing.typers} // NEW
         onSend={chat.sendChat}
+        onTyping={typing.notifyTyping} // NEW
+        onStopTyping={typing.stopTyping} // NEW
         onOpen={chat.openChat}
         onClose={chat.closeChat}
       />
@@ -267,7 +283,10 @@ function RoomInner() {
           syncing={player.syncing}
           onChangeVideo={player.stopVideo}
           messages={chat.messages}
+          typers={typing.typers} // NEW
           onSend={chat.sendChat}
+          onTyping={typing.notifyTyping} // NEW
+          onStopTyping={typing.stopTyping} // NEW
         />
       </main>
     </div>
