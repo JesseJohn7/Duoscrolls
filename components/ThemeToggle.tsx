@@ -1,6 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
+
+// Keeps the phone's top bar the same colour as the page, whichever theme is chosen
+function syncBrowserBar(isDark: boolean) {
+  document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+    meta.removeAttribute("media");
+    meta.setAttribute("content", isDark ? "#14110f" : "#faf6f3");
+  });
+}
 
 export default function ThemeToggle() {
   const [dark, setDark] = useState(false);
@@ -16,21 +25,46 @@ export default function ThemeToggle() {
       // ignore
     }
     document.documentElement.classList.toggle("dark", isDark);
+    syncBrowserBar(isDark);
     setDark(isDark);
   }, []);
 
-  function toggle() {
+  function toggle(e: React.MouseEvent<HTMLButtonElement>) {
     const next = !dark;
     const root = document.documentElement;
-    root.classList.add("theme-anim");
-    root.classList.toggle("dark", next);
-    window.setTimeout(() => root.classList.remove("theme-anim"), 500);
-    setDark(next);
-    try {
-      localStorage.setItem("duoscrolls-theme", next ? "dark" : "light");
-    } catch {
-      // ignore
+    const apply = () => {
+      root.classList.toggle("dark", next);
+      syncBrowserBar(next);
+      setDark(next);
+      try {
+        localStorage.setItem("duoscrolls-theme", next ? "dark" : "light");
+      } catch {
+        // ignore
+      }
+    };
+
+    const doc = document as Document & { startViewTransition?: (update: () => void) => { ready: Promise<void> } };
+    if (!doc.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      root.classList.add("theme-anim");
+      apply();
+      window.setTimeout(() => root.classList.remove("theme-anim"), 500);
+      return;
     }
+
+    // The new theme grows out of the button like a ripple
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    doc
+      .startViewTransition(() => flushSync(apply))
+      .ready.then(() =>
+        root.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+          { duration: 600, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" }
+        )
+      )
+      .catch(() => {});
   }
 
   return (
