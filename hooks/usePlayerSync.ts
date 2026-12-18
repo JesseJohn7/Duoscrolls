@@ -14,6 +14,11 @@ export type IncomingFile = {
   playing: boolean;
 };
 
+// Buffering counts as playing, so a brief stall never pauses your partner
+function wantsPlay(state: PlayState) {
+  return state === "playing" || state === "other";
+}
+
 export function usePlayerSync({
   enabled,
   send,
@@ -29,6 +34,7 @@ export function usePlayerSync({
   const [choosing, setChoosing] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [incoming, setIncoming] = useState<IncomingFile | null>(null);
+  const [needsTap, setNeedsTap] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const adapterRef = useRef<PlayerAdapter | null>(null);
@@ -43,10 +49,23 @@ export function usePlayerSync({
   const lastTimeRef = useRef(0);
   const lastTickRef = useRef(0);
   const lastBeatRef = useRef(0);
+  const holdRef = useRef(false);
+  const remoteRef = useRef(false);
+  const wantPlayRef = useRef(false);
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const guard = useCallback((ms: number) => {
     ignoreUntilRef.current = Date.now() + ms;
+  }, []);
+
+  // Stay quiet until we have heard the real time from the room
+  const startHold = useCallback(() => {
+    holdRef.current = true;
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = setTimeout(() => {
+      holdRef.current = false;
+    }, 6000);
   }, []);
 
   const flashSyncing = useCallback(() => {
@@ -62,6 +81,16 @@ export function usePlayerSync({
     }
   }, []);
 
+  // If the browser blocked autoplay, ask for one tap
+  const checkBlocked = useCallback((loadId?: number) => {
+    if (!wantPlayRef.current) return;
+    if (loadId !== undefined && loadId !== loadIdRef.current) return;
+    const a = adapterRef.current;
+    if (!a) return;
+    const s = a.getState();
+    if (s === "idle" || s === "paused") setNeedsTap(true);
+  }, []);
+
   const clearVideo = useCallback(() => {
     loadIdRef.current++;
     if (adapterRef.current) {
@@ -72,15 +101,20 @@ export function usePlayerSync({
     revokeFileUrl();
     currentRef.current = null;
     leaderRef.current = false;
+    wantPlayRef.current = false;
+    setNeedsTap(false);
     setHasVideo(false);
   }, [revokeFileUrl]);
 
   const handleStateChange = useCallback(
     (state: PlayState) => {
+      if (state === "playing") setNeedsTap(false);
       const a = adapterRef.current;
       if (!a) return;
       if (Date.now() < ignoreUntilRef.current) return;
+      if (holdRef.current) return;
       if (state === "playing" || state === "paused") {
+        wantPlayRef.current = state === "playing";
         leaderRef.current = true;
         send("sync", {
           action: state === "playing" ? "play" : "pause",
@@ -123,9 +157,18 @@ export function usePlayerSync({
   );
 
   const enqueueLoad = useCallback(
-    (kind: PlayerKind, ref: string, startSeconds: number, autoplay: boolean) => {
+    (
+      kind: PlayerKind,
+      ref: string,
+      startSeconds: number,
+      autoplay: boolean,
+      opts: { remote: boolean; requestSync: boolean }
+    ) => {
       const myId = ++loadIdRef.current;
       guard(2500);
+      remoteRef.current = opts.remote;
+      wantPlayRef.current = autoplay;
+      setNeedsTap(false);
       setHasVideo(true);
 
       queueRef.current = queueRef.current
@@ -140,29 +183,38 @@ export function usePlayerSync({
           }
           guard(2500);
           adapter.load(ref, startSeconds, autoplay);
+
+          if (opts.requestSync) {
+            setTimeout(() => {
+              if (myId === loadIdRef.current) send("request-sync", { by: nameRef.current });
+            }, 1500);
+          }
+          if (autoplay) {
+            setTimeout(() => checkBlocked(myId), 3500);
+          }
         })
         .catch(() => {
           // ignore
         });
     },
-    [ensureAdapter, guard, showToast]
+    [ensureAdapter, guard, send, nameRef, showToast, checkBlocked]
   );
 
   const loadYoutube = useCallback(
-    (id: string, startSeconds: number, autoplay: boolean) => {
+    (id: string, startSeconds: number, autoplay: boolean, remote: boolean) => {
       currentRef.current = { kind: "youtube", id };
-      enqueueLoad("youtube", id, startSeconds, autoplay);
+      enqueueLoad("youtube", id, startSeconds, autoplay, { remote, requestSync: remote });
     },
     [enqueueLoad]
   );
 
   const loadFile = useCallback(
-    (file: File, startSeconds: number, autoplay: boolean) => {
+    (file: File, startSeconds: number, autoplay: boolean, remote: boolean) => {
       revokeFileUrl();
       const url = URL.createObjectURL(file);
       fileUrlRef.current = url;
       currentRef.current = { kind: "file", id: String(file.size), name: file.name };
-      enqueueLoad("file", url, startSeconds, autoplay);
+      enqueueLoad("file", url, startSeconds, autoplay, { remote, requestSync: false });
     },
     [enqueueLoad, revokeFileUrl]
   );
@@ -171,6 +223,7 @@ export function usePlayerSync({
     (payload: Payload) => {
       const a = adapterRef.current;
       if (!a || !payload) return;
+      holdRef.current = false;
       const time = typeof payload.time === "number" ? payload.time : 0;
       const drift = Math.abs(a.getCurrentTime() - time);
       const who = payload.by || "Your partner";
@@ -190,10 +243,14 @@ export function usePlayerSync({
       flashSyncing();
 
       if (payload.action === "play") {
+        wantPlayRef.current = true;
         if (drift > 1) a.seekTo(time);
         a.play();
+        setTimeout(() => checkBlocked(), 2500);
         if (!quiet) showToast(`${who} pressed play`);
       } else if (payload.action === "pause") {
+        wantPlayRef.current = false;
+        setNeedsTap(false);
         a.pause();
         if (drift > 0.5) a.seekTo(time);
         if (!quiet) showToast(`${who} paused`);
@@ -204,7 +261,7 @@ export function usePlayerSync({
         );
       }
     },
-    [guard, flashSyncing, showToast]
+    [guard, flashSyncing, showToast, checkBlocked]
   );
 
   const handleEvent = useCallback(
@@ -219,7 +276,7 @@ export function usePlayerSync({
           id: cur.id,
           name: cur.name,
           time: a.getCurrentTime(),
-          playing: a.getState() === "playing",
+          playing: wantsPlay(a.getState()),
         });
         return;
       }
@@ -238,7 +295,8 @@ export function usePlayerSync({
 
         if (payload.kind === "youtube") {
           setIncoming(null);
-          loadYoutube(payload.id, time, playing);
+          startHold();
+          loadYoutube(payload.id, time, playing, true);
           if (payload.by) showToast(`${payload.by} loaded a video`);
         } else {
           clearVideo();
@@ -260,20 +318,29 @@ export function usePlayerSync({
         showToast(`${who} stopped the video to pick a new one`, 3500);
       } else if (event === "sync") {
         applySync(payload);
+      } else if (event === "request-sync") {
+        const a = adapterRef.current;
+        if (!a || !currentRef.current) return;
+        send("sync", {
+          action: wantsPlay(a.getState()) ? "play" : "pause",
+          time: a.getCurrentTime(),
+          by: nameRef.current,
+          silent: true,
+        });
       } else if (event === "file-ready") {
         const a = adapterRef.current;
         const cur = currentRef.current;
         if (!a || cur?.kind !== "file") return;
         showToast(`${payload.by || "Your partner"} is ready`, 2500);
         send("sync", {
-          action: a.getState() === "playing" ? "play" : "pause",
+          action: wantsPlay(a.getState()) ? "play" : "pause",
           time: a.getCurrentTime(),
           by: nameRef.current,
           silent: true,
         });
       }
     },
-    [send, nameRef, guard, flashSyncing, showToast, clearVideo, loadYoutube, applySync]
+    [send, nameRef, guard, flashSyncing, showToast, clearVideo, loadYoutube, applySync, startHold]
   );
 
   const submitLink = useCallback(
@@ -283,7 +350,7 @@ export function usePlayerSync({
       setChoosing(null);
       setIncoming(null);
       leaderRef.current = true;
-      loadYoutube(source.id, 0, true);
+      loadYoutube(source.id, 0, true, false);
       send("load", {
         kind: source.kind,
         id: source.id,
@@ -305,7 +372,7 @@ export function usePlayerSync({
       setChoosing(null);
       setIncoming(null);
       leaderRef.current = true;
-      loadFile(file, 0, false);
+      loadFile(file, 0, false, false);
       send("load", {
         kind: "file",
         id: String(file.size),
@@ -331,7 +398,7 @@ export function usePlayerSync({
         )}. Ask them to send it as a document so it stays identical.`;
       }
       setIncoming(null);
-      loadFile(file, incoming.time, incoming.playing);
+      loadFile(file, incoming.time, incoming.playing, true);
       send("file-ready", { by: nameRef.current });
       return null;
     },
@@ -347,6 +414,22 @@ export function usePlayerSync({
     showToast("Video stopped. Paste a new link.", 3000);
   }, [guard, clearVideo, send, nameRef, showToast]);
 
+  // Called when the person taps "Tap to join the video"
+  const resume = useCallback(() => {
+    const a = adapterRef.current;
+    setNeedsTap(false);
+    if (!a) return;
+    wantPlayRef.current = true;
+    if (remoteRef.current) {
+      guard(1500);
+      startHold();
+      a.play();
+      send("request-sync", { by: nameRef.current });
+    } else {
+      a.play();
+    }
+  }, [guard, startHold, send, nameRef]);
+
   // Watches for seeks and sends a time check every few seconds
   useEffect(() => {
     if (!enabled) return;
@@ -358,7 +441,7 @@ export function usePlayerSync({
       const state = a.getState();
       const elapsed = (now - lastTickRef.current) / 1000;
       const expected = lastTimeRef.current + (state === "playing" ? elapsed : 0);
-      const remote = now < ignoreUntilRef.current;
+      const remote = now < ignoreUntilRef.current || holdRef.current;
 
       if (
         !remote &&
@@ -387,6 +470,8 @@ export function usePlayerSync({
     return () => {
       unmountedRef.current = true;
       loadIdRef.current++;
+      if (holdTimer.current) clearTimeout(holdTimer.current);
+      if (syncTimer.current) clearTimeout(syncTimer.current);
       if (adapterRef.current) {
         adapterRef.current.destroy();
         adapterRef.current = null;
@@ -402,11 +487,12 @@ export function usePlayerSync({
     choosing,
     syncing,
     incoming,
+    needsTap,
     submitLink,
     submitFile,
     acceptFile,
     stopVideo,
+    resume,
     handleEvent,
-     isPlaying: () => adapterRef.current?.getState() === "playing",
   };
 }

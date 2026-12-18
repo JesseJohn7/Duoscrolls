@@ -67,7 +67,17 @@ export function parseYouTubeLink(input: string): string | null {
 function toState(code: number): PlayState {
   if (code === 1) return "playing";
   if (code === 2) return "paused";
+  if (code === -1 || code === 5) return "idle";
   return "other";
+}
+
+function errorMessage(code: number): string {
+  if (code === 2) return "That YouTube link isn't valid.";
+  if (code === 100) return "This video is private or has been removed.";
+  if (code === 101 || code === 150) {
+    return "The owner doesn't allow this video to play outside YouTube. Try a different video.";
+  }
+  return "YouTube couldn't play this video. Try again or pick another one.";
 }
 
 export async function createYouTubeAdapter(
@@ -110,6 +120,7 @@ export async function createYouTubeAdapter(
           resolve(adapter);
         },
         onStateChange: (e: { data: number }) => events.onStateChange(toState(e.data)),
+        onError: (e: { data: number }) => events.onError?.(errorMessage(e.data)),
       },
     });
   });

@@ -2,7 +2,7 @@ export type PlayerKind = "youtube" | "file";
 
 export type Source = { kind: PlayerKind; id: string; name?: string };
 
-export type PlayState = "playing" | "paused" | "other";
+export type PlayState = "playing" | "paused" | "idle" | "other";
 
 export interface PlayerAdapter {
   /** ref is a YouTube video id, or a local object URL for files */

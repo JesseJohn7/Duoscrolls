@@ -11,14 +11,18 @@ export default function VideoStage({
   choosing,
   floaters,
   incoming,
+  needsTap,
   onPickFile,
+  onTap,
 }: {
   containerRef: RefObject<HTMLDivElement | null>;
   hasVideo: boolean;
   choosing: string | null;
   floaters: Floater[];
   incoming: IncomingFile | null;
+  needsTap: boolean;
   onPickFile: (file: File) => string | null;
+  onTap: () => void;
 }) {
   return (
     <div className="relative aspect-video w-full overflow-hidden bg-black shadow-2xl shadow-stone-400/30 sm:rounded-2xl sm:ring-1 sm:ring-black/5 dark:shadow-black/40 dark:sm:ring-white/10">
@@ -52,6 +56,23 @@ export default function VideoStage({
             </>
           )}
         </div>
+      )}
+
+      {hasVideo && needsTap && (
+        <button
+          onClick={onTap}
+          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/60 text-white backdrop-blur-[2px]"
+        >
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#c4766e] shadow-lg">
+            <svg viewBox="0 0 24 24" className="h-7 w-7 fill-current">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </span>
+          <span className="text-base font-semibold">Tap to join the video</span>
+          <span className="px-6 text-xs text-white/70">
+            Your browser needs one tap before it can play
+          </span>
+        </button>
       )}
 
       {floaters.map((f) => (

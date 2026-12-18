@@ -2,10 +2,10 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import ConfirmDialog from "@/components/ConfirmDialog";
 import ThemeToggle from "@/components/ThemeToggle";
 import ChatSheet from "@/components/room/ChatSheet";
 import EnterGate from "@/components/room/EnterGate";
+import type { GateStatus } from "@/components/room/EnterGate";
 import LeaveDialog from "@/components/room/LeaveDialog";
 import PasteBox from "@/components/room/PasteBox";
 import SidePanel from "@/components/room/SidePanel";
@@ -16,11 +16,11 @@ import { usePlayerSync } from "@/hooks/usePlayerSync";
 import { REACTIONS, useReactions } from "@/hooks/useReactions";
 import { useRoomChannel } from "@/hooks/useRoomChannel";
 import type { RoomEvent } from "@/hooks/useRoomChannel";
+import { useRoomCheck } from "@/hooks/useRoomCheck";
 import { useRoomChat } from "@/hooks/useRoomChat";
 import { useToast } from "@/hooks/useToast";
-import { useRoomAnalytics } from "@/lib/analytics";
 
-const ROOM_EVENTS = ["load", "stop", "sync", "file-ready", "reaction", "chat"];
+const ROOM_EVENTS = ["load", "stop", "sync", "request-sync", "file-ready", "reaction", "chat"];
 
 function RoomInner() {
   const router = useRouter();
@@ -31,11 +31,13 @@ function RoomInner() {
   const [name, setName] = useState("");
   const [copied, setCopied] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const [confirmChange, setConfirmChange] = useState(false);
+  const [isCreator, setIsCreator] = useState<boolean | null>(null);
+
   const nameRef = useRef("Guest");
-  const eventRef = useRef<(e: RoomEvent) => void>(() => { });
+  const eventRef = useRef<(e: RoomEvent) => void>(() => {});
 
   const { toast, showToast } = useToast();
+  const check = useRoomCheck({ code, enabled: !entered && isCreator === false });
   const room = useRoomChannel({ code, enabled: entered, nameRef, eventRef, events: ROOM_EVENTS });
   const player = usePlayerSync({ enabled: entered, send: room.send, nameRef, showToast });
   const chat = useRoomChat({
@@ -46,7 +48,6 @@ function RoomInner() {
     showToast,
   });
   const reactions = useReactions({ send: room.send, nameRef });
-    useRoomAnalytics(code, entered, room.members.length, player.isPlaying);
   const leaveGuard = useLeaveGuard({
     enabled: entered,
     onBackAttempt: () => setConfirmLeave(true),
@@ -72,7 +73,30 @@ function RoomInner() {
     }
   }, []);
 
+  // The person who created this room skips the "does it exist" check
+  useEffect(() => {
+    try {
+      setIsCreator(sessionStorage.getItem(`duoscrolls-created-${code}`) === "1");
+    } catch {
+      setIsCreator(false);
+    }
+  }, [code]);
+
+  const gateStatus: GateStatus =
+    isCreator === null
+      ? "checking"
+      : isCreator
+      ? "ready"
+      : check.result === "occupied"
+      ? "ready"
+      : check.result === "empty"
+      ? "empty"
+      : check.result === "error"
+      ? "error"
+      : "checking";
+
   function enterRoom() {
+    if (gateStatus !== "ready") return;
     const finalName = name.trim() || "Guest";
     nameRef.current = finalName;
     try {
@@ -102,7 +126,17 @@ function RoomInner() {
   }
 
   if (!entered) {
-    return <EnterGate code={code} name={name} onNameChange={setName} onEnter={enterRoom} />;
+    return (
+      <EnterGate
+        code={code}
+        name={name}
+        status={gateStatus}
+        onNameChange={setName}
+        onEnter={enterRoom}
+        onRecheck={check.recheck}
+        onBack={() => router.push("/app")}
+      />
+    );
   }
 
   return (
@@ -120,19 +154,6 @@ function RoomInner() {
         onStay={() => setConfirmLeave(false)}
         onLeave={leaveRoom}
       />
-
-              <ConfirmDialog
-          open={confirmChange && player.hasVideo}
-          title="Change the video?"
-          message="The current video will stop for everyone in the room."
-          confirmLabel="Yes, change"
-          cancelLabel="Keep watching"
-          onCancel={() => setConfirmChange(false)}
-          onConfirm={() => {
-            setConfirmChange(false);
-            player.stopVideo();
-          }}
-        />
 
       <ChatSheet
         open={chat.chatOpen}
@@ -207,7 +228,7 @@ function RoomInner() {
             </span>
             <span className="ml-auto flex items-center gap-2">
               {player.hasVideo && <SyncBadge syncing={player.syncing} />}
-              {player.hasVideo && <ChangeVideoButton onClick={() => setConfirmChange(true)} />}
+              {player.hasVideo && <ChangeVideoButton onClick={player.stopVideo} />}
             </span>
           </div>
 
@@ -221,7 +242,9 @@ function RoomInner() {
             choosing={player.choosing}
             floaters={reactions.floaters}
             incoming={player.incoming}
+            needsTap={player.needsTap}
             onPickFile={player.acceptFile}
+            onTap={player.resume}
           />
 
           <div className="grid grid-cols-5 gap-2 px-4 sm:px-0">
@@ -242,7 +265,7 @@ function RoomInner() {
           status={room.status}
           hasVideo={player.hasVideo}
           syncing={player.syncing}
-          onChangeVideo={() => setConfirmChange(true)}
+          onChangeVideo={player.stopVideo}
           messages={chat.messages}
           onSend={chat.sendChat}
         />
